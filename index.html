@@ -1,0 +1,1687 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>回南</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:#06090a;color:#d8e2dd;
+    font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;touch-action:none;
+    user-select:none;-webkit-user-select:none}
+  button{font-family:inherit;cursor:pointer}
+  #wrap{position:fixed;inset:0}
+  #game{position:absolute;inset:0;width:100%;height:100%;display:block;background:#06090a}
+  .hidden{display:none!important}
+
+  /* ---------- 首页 ---------- */
+  #home{position:absolute;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;
+    justify-content:center;padding:24px 20px calc(24px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    background:
+      radial-gradient(120% 70% at 50% 0%,rgba(90,120,110,.28),transparent 60%),
+      radial-gradient(90% 55% at 50% 108%,rgba(20,34,32,.9),transparent 70%),
+      linear-gradient(180deg,#0a1214 0%,#0d1a1a 45%,#060a0b 100%)}
+  #home .drips{position:absolute;inset:0;overflow:hidden;pointer-events:none;opacity:.5}
+  #home .drips i{position:absolute;top:-12%;width:1px;height:34vh;
+    background:linear-gradient(180deg,transparent,rgba(170,205,195,.35),transparent);
+    animation:drip 7s linear infinite}
+  @keyframes drip{0%{transform:translateY(-30vh)}100%{transform:translateY(150vh)}}
+  @media (prefers-reduced-motion:reduce){#home .drips i{animation:none}}
+  .kicker{letter-spacing:.55em;text-indent:.55em;font-size:12px;color:#8fb3a6;margin-bottom:10px}
+  h1.title{margin:0;font-family:"Songti SC","STSong","SimSun",serif;font-weight:600;
+    font-size:clamp(64px,17vw,118px);letter-spacing:.18em;text-indent:.18em;color:#e8f0ea;
+    text-shadow:0 0 34px rgba(140,190,170,.35),0 2px 0 rgba(0,0,0,.6)}
+  .subtitle{margin:12px 0 4px;font-size:14px;color:#a9c2b6;letter-spacing:.14em;text-align:center;line-height:1.9}
+  .subtitle b{color:#e8c832;font-weight:600}
+  #homeFig{margin:14px 0 2px;filter:drop-shadow(0 10px 18px rgba(0,0,0,.65))}
+  .menu{display:flex;flex-direction:column;gap:12px;width:min(300px,84vw);margin-top:20px}
+  .menu button{min-height:52px;border-radius:10px;font-size:17px;letter-spacing:.3em;text-indent:.3em;
+    border:1px solid rgba(160,200,185,.35);background:rgba(16,30,30,.72);color:#e6efe9;
+    transition:background .15s,border-color .15s}
+  .menu button:active,.menu button:hover{background:rgba(34,58,54,.9);border-color:rgba(190,225,205,.7)}
+  .menu button:disabled{opacity:.35;cursor:default}
+  .menu button.primary{background:rgba(122,32,28,.82);border-color:rgba(220,120,105,.55)}
+  .menu button.primary:active,.menu button.primary:hover{background:rgba(150,40,34,.92)}
+  .homeFoot{margin-top:18px;font-size:12px;color:#7d968b;text-align:center;line-height:2;letter-spacing:.08em}
+  .endMarks{display:flex;gap:10px;margin-top:6px}
+  .endMarks span{font-size:12px;padding:4px 12px;border-radius:999px;border:1px solid rgba(150,190,175,.3);color:#6f8a7f}
+  .endMarks span.got{color:#f0d98a;border-color:rgba(240,217,138,.6);background:rgba(90,72,20,.25)}
+  .endMarks span.got.bad{color:#e8a49a;border-color:rgba(232,164,154,.55);background:rgba(90,30,26,.25)}
+
+  /* ---------- HUD ---------- */
+  #hud{position:absolute;inset:0;z-index:10;pointer-events:none}
+  #objective{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));left:12px;max-width:min(72vw,430px);
+    background:rgba(6,12,12,.62);border:1px solid rgba(150,190,175,.28);border-radius:10px;
+    padding:8px 12px;font-size:13px;line-height:1.55;color:#cfe0d6;backdrop-filter:blur(3px)}
+  #objective .chap{color:#e8c832;font-size:11px;letter-spacing:.3em;margin-bottom:2px}
+  #invBar{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));right:64px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:46vw}
+  .invChip{font-size:11px;padding:4px 9px;border-radius:999px;background:rgba(6,12,12,.62);
+    border:1px solid rgba(200,180,110,.45);color:#ecd9a0;letter-spacing:.06em}
+  .invChip.key{border-color:rgba(220,90,80,.65);color:#f2b3a6}
+  #pauseBtn{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));right:12px;width:44px;height:44px;
+    border-radius:12px;border:1px solid rgba(150,190,175,.35);background:rgba(6,12,12,.62);
+    color:#d8e6dd;font-size:17px;pointer-events:auto}
+  #crosshair{position:absolute;left:50%;top:50%;width:5px;height:5px;margin:-2px;border-radius:50%;
+    background:rgba(230,240,235,.75);box-shadow:0 0 6px rgba(0,0,0,.8)}
+  #prompt{position:absolute;left:50%;bottom:31%;transform:translateX(-50%);white-space:nowrap;
+    background:rgba(6,12,12,.72);border:1px solid rgba(232,200,50,.5);color:#f4e7bd;
+    padding:8px 16px;border-radius:999px;font-size:14px;letter-spacing:.06em}
+  #toast{position:absolute;left:50%;top:18%;transform:translateX(-50%);white-space:nowrap;
+    background:rgba(10,18,18,.85);border:1px solid rgba(170,205,190,.4);color:#e6efe9;
+    padding:9px 18px;border-radius:10px;font-size:14px;letter-spacing:.1em;opacity:0;transition:opacity .3s}
+
+  /* 字幕 */
+  #subtitle{position:absolute;left:50%;transform:translateX(-50%);z-index:22;
+    bottom:calc(118px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    width:min(680px,92vw);background:rgba(4,8,8,.78);border:1px solid rgba(150,190,175,.25);
+    border-radius:12px;padding:13px 18px 10px;cursor:pointer;backdrop-filter:blur(4px)}
+  #subWho{font-size:12px;letter-spacing:.35em;color:#e8c832;margin-bottom:5px}
+  #subWho:empty{display:none}
+  #subText{font-size:17px;line-height:1.75;color:#eef4f0;min-height:30px}
+  #subNext{text-align:right;font-size:11px;color:#8fb3a6;letter-spacing:.25em;margin-top:4px;animation:blink 1.6s infinite}
+  @keyframes blink{0%,100%{opacity:.35}50%{opacity:1}}
+
+  /* 触控 */
+  #joy{position:absolute;left:22px;z-index:15;width:118px;height:118px;border-radius:50%;
+    bottom:calc(30px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    border:1px solid rgba(170,205,190,.35);background:rgba(10,20,20,.35);pointer-events:auto}
+  #joyKnob{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px;border-radius:50%;
+    background:rgba(190,220,205,.28);border:1px solid rgba(200,230,215,.55)}
+  .touchBtn{position:absolute;z-index:15;border-radius:50%;pointer-events:auto;
+    border:1px solid rgba(170,205,190,.45);background:rgba(10,20,20,.5);color:#e6efe9}
+  #actBtn{right:24px;width:78px;height:78px;font-size:15px;letter-spacing:.15em;
+    bottom:calc(38px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    border-color:rgba(232,200,50,.65);color:#f4e7bd}
+  #actBtn:active{background:rgba(90,72,20,.55)}
+  #lightBtn{right:116px;width:54px;height:54px;font-size:12px;
+    bottom:calc(30px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  @media (hover:hover) and (pointer:fine){#joy,#actBtn,#lightBtn{display:none}}
+  @media (max-height:500px){#subtitle{bottom:calc(14px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}}
+
+  /* ---------- 覆盖层 ---------- */
+  .overlay{position:absolute;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;
+    padding:20px;background:rgba(3,6,7,.72);backdrop-filter:blur(3px)}
+  .card{width:min(560px,94vw);max-height:88dvh;overflow-y:auto;background:linear-gradient(180deg,#14201e,#0c1514);
+    border:1px solid rgba(160,200,185,.35);border-radius:16px;padding:26px 26px 22px;
+    box-shadow:0 24px 60px rgba(0,0,0,.7)}
+  .card h2{margin:0 0 4px;font-family:"Songti SC","STSong",serif;font-size:23px;letter-spacing:.14em;color:#eef4f0;font-weight:600}
+  .card .from{font-size:12px;color:#8fb3a6;letter-spacing:.2em;margin-bottom:16px}
+  .card .body{font-size:15.5px;line-height:2;color:#d9e6dd;white-space:pre-wrap}
+  .card .body .red{color:#e88a7d}
+  .cardBtns{display:flex;flex-direction:column;gap:10px;margin-top:22px}
+  .cardBtns button{min-height:50px;border-radius:10px;font-size:15px;letter-spacing:.18em;
+    border:1px solid rgba(160,200,185,.4);background:rgba(24,42,40,.8);color:#e9f1ec;padding:10px 14px;line-height:1.5}
+  .cardBtns button:active,.cardBtns button:hover{background:rgba(40,66,60,.95)}
+  .cardBtns button:disabled{opacity:.42;cursor:default}
+  .cardBtns button.danger{border-color:rgba(220,120,105,.55);background:rgba(96,28,24,.75)}
+  .cardBtns .hint{display:block;font-size:12px;color:#9db8ab;letter-spacing:.05em;margin-top:3px}
+
+  /* 电话 */
+  #phoneOv{background:rgba(2,4,5,.9)}
+  .phone{width:min(320px,88vw);border-radius:36px;padding:34px 24px 30px;text-align:center;
+    background:linear-gradient(180deg,#10181c,#070c0e);border:1px solid rgba(170,205,195,.3);
+    box-shadow:0 30px 70px rgba(0,0,0,.85),inset 0 0 40px rgba(60,90,90,.18)}
+  .phone .time{font-size:44px;font-weight:200;letter-spacing:.06em;color:#eef4f0}
+  .phone .date{font-size:13px;color:#8fb3a6;margin:4px 0 30px;letter-spacing:.2em}
+  .phone .caller{font-size:25px;letter-spacing:.12em;color:#f2f6f3}
+  .phone .callerSub{font-size:13px;color:#c96a5e;margin-top:7px;letter-spacing:.14em}
+  .phone .ring{margin:34px auto 8px;width:74px;height:74px;border-radius:50%;border:1px solid rgba(140,220,170,.6);
+    background:rgba(30,90,55,.5);color:#d9ffe6;font-size:15px;letter-spacing:.2em;text-indent:.2em;
+    animation:pulse 1.4s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(110,220,160,.45)}100%{box-shadow:0 0 0 26px rgba(110,220,160,0)}}
+
+  /* 猫眼 / 衣柜 */
+  #sceneOv{background:#000;flex-direction:column}
+  #sceneCv{width:min(92vw,560px);height:min(62dvh,520px);border-radius:14px;background:#05080a}
+  #sceneOv.peephole #sceneCv{border-radius:50%;width:min(88vw,62dvh);height:min(88vw,62dvh);
+    box-shadow:0 0 0 6px #1a2226,0 0 90px rgba(0,0,0,.95) inset}
+  #fade{position:absolute;inset:0;background:#000;z-index:26;opacity:0;pointer-events:none;transition:opacity .9s}
+  #chapterCard{position:absolute;inset:0;z-index:25;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    background:rgba(2,5,6,.88);pointer-events:none;opacity:0;transition:opacity .8s;text-align:center;padding:20px}
+  #chapterCard .c1{font-size:13px;letter-spacing:.6em;text-indent:.6em;color:#8fb3a6}
+  #chapterCard .c2{font-family:"Songti SC","STSong",serif;font-size:clamp(30px,8vw,46px);letter-spacing:.22em;text-indent:.22em;color:#eef4f0;margin-top:14px}
+  #endingOv .card{background:linear-gradient(180deg,#101b1a,#080f10)}
+  #endingOv .body{font-size:15px;line-height:2.05}
+  .memorial{margin:18px auto 4px;text-align:center;padding:16px;border:1px solid rgba(200,190,160,.35);
+    border-radius:8px;background:rgba(30,34,30,.5);font-family:"Songti SC","STSong",serif;letter-spacing:.3em;line-height:2.2;color:#cfd8ce}
+  .memorial b{color:#f0d98a;font-size:19px}
+  .pauseRow{display:flex;justify-content:space-between;align-items:center;padding:11px 2px;
+    border-bottom:1px solid rgba(150,190,175,.16);font-size:15px;color:#d9e6dd}
+  .pauseRow button{min-height:40px;padding:6px 18px;border-radius:999px;border:1px solid rgba(160,200,185,.45);
+    background:rgba(24,42,40,.8);color:#e9f1ec;font-size:13px;letter-spacing:.12em}
+  .invList{font-size:14.5px;line-height:2.1;color:#d9e6dd}
+  .invList b{color:#ecd9a0;font-weight:600}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game"></canvas>
+
+  <div id="hud" class="hidden">
+    <div id="objective"><div class="chap" id="objChap">序章</div><div id="objText"></div></div>
+    <div id="invBar"></div>
+    <button id="pauseBtn" aria-label="暂停">❚❚</button>
+    <div id="crosshair"></div>
+    <div id="prompt" class="hidden"></div>
+    <div id="toast"></div>
+    <div id="joy"><div id="joyKnob"></div></div>
+    <button id="lightBtn" class="touchBtn">手电</button>
+    <button id="actBtn" class="touchBtn">交互</button>
+  </div>
+
+  <div id="subtitle" class="hidden">
+    <div id="subWho"></div>
+    <div id="subText"></div>
+    <div id="subNext">点按继续 ▸</div>
+  </div>
+
+  <div id="fade"></div>
+  <div id="chapterCard"><div class="c1" id="chapSub"></div><div class="c2" id="chapTitle"></div></div>
+
+  <!-- 首页 -->
+  <div id="home">
+    <div class="drips" id="drips"></div>
+    <div class="kicker">第 一 人 称 心 理 恐 怖</div>
+    <h1 class="title">回南</h1>
+    <div class="subtitle">回南天，墙在出汗。妹妹失踪三个月后，<br>停机的旧号在 <b>23:47</b> 打了进来。</div>
+    <svg id="homeFig" width="86" height="118" viewBox="0 0 86 118" aria-hidden="true">
+      <ellipse cx="43" cy="112" rx="30" ry="5" fill="rgba(140,190,175,.22)"/>
+      <path d="M43 6 C28 6 20 20 21 34 L14 104 Q43 112 72 104 L65 34 C66 20 58 6 43 6Z" fill="#d9b41e"/>
+      <path d="M43 6 C28 6 20 20 21 34 L14 104 Q43 112 72 104 L65 34 C66 20 58 6 43 6Z" fill="url(#hg)"/>
+      <ellipse cx="43" cy="33" rx="14" ry="16" fill="#e9e4da"/>
+      <ellipse cx="43" cy="33" rx="14" ry="16" fill="rgba(20,26,26,.25)"/>
+      <path d="M29 30 Q43 16 57 30 L57 22 Q43 10 29 22Z" fill="#c39f14"/>
+      <line x1="43" y1="50" x2="43" y2="104" stroke="rgba(90,70,10,.55)" stroke-width="2"/>
+      <defs><linearGradient id="hg" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="rgba(0,0,0,.42)"/><stop offset=".5" stop-color="rgba(255,255,255,.10)"/>
+        <stop offset="1" stop-color="rgba(0,0,0,.42)"/></linearGradient></defs>
+    </svg>
+    <div class="menu">
+      <button id="continueBtn" class="primary">继续游戏</button>
+      <button id="newBtn">新游戏</button>
+      <button id="howBtn">操作说明</button>
+    </div>
+    <div class="endMarks">
+      <span id="markTrue">真结局 · 天亮</span>
+      <span id="markBad">坏结局 · 别替她开门</span>
+    </div>
+    <div class="homeFoot">无战斗 · 约 15–25 分钟 · 建议戴耳机<br>手机：左摇杆移动 · 右半屏拖动转视角 · 交互按钮</div>
+  </div>
+
+  <!-- 电话 -->
+  <div id="phoneOv" class="overlay hidden">
+    <div class="phone">
+      <div class="time">23:47</div>
+      <div class="date">四月 · 回南天 · 临江市</div>
+      <div class="caller">陈夏（旧号）</div>
+      <div class="callerSub">该号码已停机三个月</div>
+      <button class="ring" id="answerBtn">接听</button>
+      <div style="font-size:12px;color:#7d968b;letter-spacing:.2em;margin-top:10px">雨点打在铁皮雨棚上</div>
+    </div>
+  </div>
+
+  <!-- 猫眼/衣柜场景 -->
+  <div id="sceneOv" class="overlay hidden"><canvas id="sceneCv" width="640" height="640"></canvas></div>
+
+  <!-- 阅读卡 / 选择 / 暂停 / 结局共用 -->
+  <div id="cardOv" class="overlay hidden">
+    <div class="card">
+      <h2 id="cardTitle"></h2>
+      <div class="from" id="cardFrom"></div>
+      <div class="body" id="cardBody"></div>
+      <div id="cardExtra"></div>
+      <div class="cardBtns" id="cardBtns"></div>
+    </div>
+  </div>
+</div>
+<script>
+"use strict";
+/* ================= 《回南》 raycasting 第一人称心理恐怖 ================= */
+var $=function(id){return document.getElementById(id)};
+var clamp=function(v,a,b){return v<a?a:v>b?b:v};
+var SAVE_KEY="hui-nan-save-v1";
+
+/* ---------- 状态 ---------- */
+var ITEMS={flashlight:"手电筒",letter:"陈夏的信",fuse:"保险丝",redkey:"红绳钥匙",
+  recorder:"录音笔",photo:"母女合照",ledger:"账本残页",pendant:"铜挂坠"};
+var S=null;
+function freshState(keep){
+  return {stage:"prologue",map:"lobby",px:8.5,py:10.2,ang:-Math.PI/2,
+    inv:{flashlight:true},flags:{},doors:{},power:false,flashOn:true,
+    endings:(keep&&keep.endings)||{},sound:!keep||keep.sound!==false,
+    vib:!keep||keep.vib!==false,started:true,choiceSnap:null,playSec:0};
+}
+function save(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(S))}catch(e){}}
+function loadSave(){try{var r=localStorage.getItem(SAVE_KEY);return r?JSON.parse(r):null}catch(e){return null}}
+S=loadSave()||freshState(null); S.started=!!loadSave();
+
+/* ---------- 音频：全部 WebAudio 合成 ---------- */
+var AC=null,master=null,rainGain=null,rhymeTimer=null;
+function audioInit(){
+  if(AC||typeof AudioContext==="undefined")return;
+  try{AC=new AudioContext();master=AC.createGain();master.gain.value=S.sound?0.9:0;master.connect(AC.destination);
+    startRain();}catch(e){AC=null}
+}
+function noiseBuf(sec){var b=AC.createBuffer(1,AC.sampleRate*sec,AC.sampleRate),d=b.getChannelData(0);
+  for(var i=0;i<d.length;i++)d[i]=Math.random()*2-1;return b}
+function startRain(){
+  var src=AC.createBufferSource();src.buffer=noiseBuf(2.5);src.loop=true;
+  var f=AC.createBiquadFilter();f.type="lowpass";f.frequency.value=900;
+  rainGain=AC.createGain();rainGain.gain.value=0.045;
+  src.connect(f);f.connect(rainGain);rainGain.connect(master);src.start();
+  var src2=AC.createBufferSource();src2.buffer=noiseBuf(1.7);src2.loop=true;
+  var f2=AC.createBiquadFilter();f2.type="bandpass";f2.frequency.value=3200;f2.Q.value=.6;
+  var g2=AC.createGain();g2.gain.value=0.008;
+  src2.connect(f2);f2.connect(g2);g2.connect(master);src2.start();
+}
+function tone(freq,dur,type,vol,slideTo,delay){
+  if(!AC)return;var t=AC.currentTime+(delay||0);
+  var o=AC.createOscillator(),g=AC.createGain();
+  o.type=type||"sine";o.frequency.setValueAtTime(freq,t);
+  if(slideTo)o.frequency.exponentialRampToValueAtTime(Math.max(20,slideTo),t+dur);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol||.1,t+.015);
+  g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  o.connect(g);g.connect(master);o.start(t);o.stop(t+dur+.05);
+}
+function noiseHit(dur,freq,vol,type,delay){
+  if(!AC)return;var t=AC.currentTime+(delay||0);
+  var s=AC.createBufferSource();s.buffer=noiseBuf(dur+.1);
+  var f=AC.createBiquadFilter();f.type=type||"lowpass";f.frequency.value=freq;
+  var g=AC.createGain();g.gain.setValueAtTime(vol,t);
+  g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  s.connect(f);f.connect(g);g.connect(master);s.start(t);s.stop(t+dur+.1);
+}
+function vibrate(p){if(S.vib&&navigator.vibrate)try{navigator.vibrate(p)}catch(e){}}
+function sKnock(n){for(var i=0;i<(n||3);i++){tone(74,.34,"sine",.5,42,i*.62);noiseHit(.12,420,.22,"lowpass",i*.62)}
+  vibrate([90,520,90,520,140])}
+function sStatic(d){noiseHit(d||.7,2600,.09,"bandpass");tone(1200,.08,"square",.015)}
+function sDoor(){tone(150,.7,"sawtooth",.028,84);noiseHit(.5,600,.03)}
+function sClunk(){tone(96,.22,"square",.12,55);noiseHit(.15,900,.1)}
+function sPickup(){tone(660,.16,"sine",.06);tone(990,.22,"sine",.05,null,.09)}
+function sStep(alt){noiseHit(.13,alt?520:430,.075,"lowpass");noiseHit(.07,2400,.018,"bandpass")}
+function sSting(){tone(1244,1.1,"triangle",.05,1174);tone(1318,1.1,"triangle",.04,1244,.02);tone(98,1.2,"sine",.16,65)}
+function sHeartbeat(){tone(58,.18,"sine",.34,44);tone(52,.16,"sine",.24,40,.24)}
+function sPhoneBuzz(){tone(196,.4,"square",.03);vibrate([220,120,220])}
+/* 童谣《落雨大，水浸街》简单音阶哼唱 */
+var RHYME=[392,440,523,440,392,330,392,440,392,330,294,330];
+function sRhyme(vol,slow){
+  if(!AC)return;var step=slow?.52:.42;
+  RHYME.forEach(function(f,i){
+    var t=AC.currentTime+i*step,o=AC.createOscillator(),g=AC.createGain(),v=AC.createOscillator(),vg=AC.createGain();
+    o.type="sine";o.frequency.value=f;v.frequency.value=5.2;vg.gain.value=f*.006;
+    v.connect(vg);vg.connect(o.frequency);
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol||.045,t+.09);
+    g.gain.setValueAtTime(vol||.045,t+step-.1);g.gain.linearRampToValueAtTime(0,t+step);
+    var f2=AC.createBiquadFilter();f2.type="lowpass";f2.frequency.value=1500;
+    o.connect(f2);f2.connect(g);g.connect(master);o.start(t);v.start(t);o.stop(t+step+.05);v.stop(t+step+.05);
+  });
+  return RHYME.length*step;
+}
+function rhymeLoop(vol){stopRhyme();var d=sRhyme(vol,true)||6;
+  rhymeTimer=setInterval(function(){sRhyme(vol,true)},(d+1.6)*1000)}
+function stopRhyme(){if(rhymeTimer){clearInterval(rhymeTimer);rhymeTimer=null}}
+
+/* ---------- 程序化纹理与精灵 ---------- */
+function mkCanvas(w,h,fn){var c=document.createElement("canvas");c.width=w;c.height=h;
+  fn(c.getContext("2d"),w,h);return c}
+function rnd(seed){var s=seed;return function(){s=(s*16807)%2147483647;return s/2147483647}}
+function wallBase(g,w,h,top,bot,seed){
+  var gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,top);gr.addColorStop(1,bot);
+  g.fillStyle=gr;g.fillRect(0,0,w,h);var r=rnd(seed);
+  for(var i=0;i<260;i++){g.fillStyle="rgba("+(20+r()*40|0)+","+(34+r()*40|0)+","+(30+r()*34|0)+","+(.05+r()*.13)+")";
+    g.beginPath();g.ellipse(r()*w,r()*h,4+r()*36,3+r()*22,r()*3,0,7);g.fill()}
+  for(var d=0;d<26;d++){var x=r()*w,y=r()*h*.5,len=30+r()*150;
+    var dg=g.createLinearGradient(0,y,0,y+len);
+    dg.addColorStop(0,"rgba(190,220,205,"+(.10+r()*.16)+")");dg.addColorStop(1,"rgba(190,220,205,0)");
+    g.fillStyle=dg;g.fillRect(x,y,1+r()*2.4,len);
+    g.fillStyle="rgba(215,238,228,.5)";g.beginPath();g.arc(x+1,y+len,1.6,0,7);g.fill()}
+  g.fillStyle="rgba(8,14,12,.55)";g.fillRect(0,h-16,w,16);
+}
+function texWet(){return mkCanvas(256,256,function(g,w,h){wallBase(g,w,h,"#54655c","#2c3a35",11);
+  g.strokeStyle="rgba(15,22,20,.5)";g.lineWidth=1.4;var r=rnd(7);
+  for(var i=0;i<7;i++){g.beginPath();var x=r()*w,y=0;g.moveTo(x,y);
+    while(y<h){x+=(r()-.5)*22;y+=18+r()*26;g.lineTo(x,y)}g.stroke()}
+  g.fillStyle="rgba(160,60,40,.28)";g.font="bold 74px serif";g.fillText("拆",150,108);})}
+function texWallpaper(){return mkCanvas(256,256,function(g,w,h){wallBase(g,w,h,"#6d6a58","#3d3f33",23);
+  for(var x=0;x<w;x+=32){g.fillStyle=x%64?"rgba(210,200,160,.10)":"rgba(90,110,90,.16)";g.fillRect(x,0,16,h)}
+  g.fillStyle="rgba(196,188,158,.5)";var r=rnd(5);
+  for(var i=0;i<9;i++){var x=r()*w,y=r()*h;g.beginPath();g.moveTo(x,y);
+    g.lineTo(x+18+r()*30,y+8);g.lineTo(x+8,y+34+r()*40);g.closePath();g.fill()}
+  g.fillStyle="rgba(20,26,22,.35)";g.fillRect(0,0,w,10);})}
+function texTile(){return mkCanvas(256,256,function(g,w,h){wallBase(g,w,h,"#5d6f6a","#35443f",31);
+  g.strokeStyle="rgba(18,26,24,.65)";g.lineWidth=2;
+  for(var i=0;i<=4;i++){g.beginPath();g.moveTo(i*64,0);g.lineTo(i*64,h);g.stroke();
+    g.beginPath();g.moveTo(0,i*64);g.lineTo(w,i*64);g.stroke()}
+  g.fillStyle="rgba(200,230,215,.10)";g.fillRect(0,0,w,60);})}
+function texConcrete(){return mkCanvas(256,256,function(g,w,h){wallBase(g,w,h,"#7a7d78","#4a4d49",41);
+  g.strokeStyle="rgba(30,32,30,.55)";g.lineWidth=2;
+  for(var y=32;y<h;y+=42){g.beginPath();g.moveTo(0,y);g.lineTo(w,y);g.stroke()}
+  for(var x=20;x<w;x+=64){g.beginPath();g.moveTo(x,0);g.lineTo(x,h);g.stroke()}
+  g.strokeStyle="rgba(12,14,13,.8)";g.lineWidth=3;g.beginPath();
+  g.moveTo(128,0);g.lineTo(118,60);g.lineTo(136,120);g.lineTo(122,190);g.lineTo(130,256);g.stroke();
+  g.fillStyle="rgba(190,220,205,.35)";g.fillRect(124,0,5,256);})}
+function texDoor(label,chu){return mkCanvas(256,256,function(g,w,h){
+  var gr=g.createLinearGradient(0,0,w,0);gr.addColorStop(0,"#4a3826");gr.addColorStop(.5,"#63492f");gr.addColorStop(1,"#3e2f20");
+  g.fillStyle=gr;g.fillRect(0,0,w,h);var r=rnd(label?label.length*13:3);
+  for(var i=0;i<60;i++){g.strokeStyle="rgba(30,20,12,"+(.12+r()*.2)+")";g.lineWidth=1+r()*2;
+    var x=r()*w;g.beginPath();g.moveTo(x,0);g.bezierCurveTo(x+6,h*.3,x-6,h*.6,x,h);g.stroke()}
+  g.strokeStyle="rgba(20,14,8,.7)";g.lineWidth=5;g.strokeRect(26,22,w-52,h-44);
+  g.strokeRect(48,44,w-96,86);g.strokeRect(48,150,w-96,64);
+  g.fillStyle="rgba(10,16,14,.4)";g.fillRect(0,h-26,w,26);
+  if(chu){g.fillStyle="rgba(232,228,214,.82)";g.font="bold 92px serif";g.textAlign="center";
+    g.fillText("储",w/2,150);
+    g.fillStyle="rgba(40,40,40,.5)";for(var k=0;k<26;k++)g.fillRect(84+r()*88,66+r()*96,3,3);}
+  else if(label){g.fillStyle="#20282a";g.fillRect(84,34,88,40);
+    g.strokeStyle="rgba(200,190,150,.7)";g.lineWidth=2;g.strokeRect(84,34,88,40);
+    g.fillStyle="#e8dcb4";g.font="bold 30px monospace";g.textAlign="center";g.fillText(label,w/2,64);
+    g.fillStyle="#151a1c";g.beginPath();g.arc(w/2,104,7,0,7);g.fill();
+    g.fillStyle="rgba(220,230,225,.75)";g.beginPath();g.arc(w/2-2,102,2.4,0,7);g.fill();}
+  g.fillStyle="#8a7a4a";g.beginPath();g.arc(w-36,142,9,0,7);g.fill();
+  g.fillStyle="rgba(0,0,0,.5)";g.beginPath();g.arc(w-36,142,4,0,7);g.fill();
+  g.fillStyle="rgba(190,220,205,.20)";for(var d=0;d<14;d++)g.fillRect(r()*w,0,2,40+r()*120);
+})}
+function texWindow(){return mkCanvas(256,256,function(g,w,h){wallBase(g,w,h,"#46554f","#2a3632",53);
+  g.fillStyle="#0d161c";g.fillRect(38,26,w-76,150);
+  var gr=g.createLinearGradient(0,26,0,176);gr.addColorStop(0,"rgba(120,160,175,.35)");gr.addColorStop(1,"rgba(30,50,60,.1)");
+  g.fillStyle=gr;g.fillRect(38,26,w-76,150);
+  g.strokeStyle="#22201c";g.lineWidth=8;g.strokeRect(38,26,w-76,150);
+  g.beginPath();g.moveTo(w/2,26);g.lineTo(w/2,176);g.stroke();
+  var r=rnd(9);g.strokeStyle="rgba(200,230,235,.4)";g.lineWidth=1.4;
+  for(var i=0;i<46;i++){var x=44+r()*(w-88),y=30+r()*140;g.beginPath();g.moveTo(x,y);g.lineTo(x-3,y+12+r()*22);g.stroke()}
+  g.fillStyle="rgba(150,40,30,.75)";g.fillRect(52,196,152,34);
+  g.fillStyle="#f0e2c8";g.font="bold 21px sans-serif";g.textAlign="center";g.fillText("七日后拆除",w/2,220);})}
+var TEX={};
+function buildTextures(){
+  TEX["#"]=texWet();TEX.W=texWallpaper();TEX.T=texTile();TEX.N=texConcrete();
+  TEX.D=texDoor("");TEX["1"]=texDoor("401");TEX["2"]=texDoor("402");
+  TEX["3"]=texDoor("403");TEX["4"]=texDoor("404");TEX.C=texDoor("",true);
+  TEX.O=texWindow();TEX.P=texWet();
+}
+/* ---- 人物精灵（Canvas 绘制） ---- */
+function figure(draw){return mkCanvas(256,384,draw)}
+function raincoat(g,cx,top,bot,half,color,dark){
+  var gr=g.createLinearGradient(cx-half,0,cx+half,0);
+  gr.addColorStop(0,dark);gr.addColorStop(.5,color);gr.addColorStop(1,dark);
+  g.fillStyle=gr;g.beginPath();
+  g.moveTo(cx-half*.42,top);g.quadraticCurveTo(cx-half,top+ (bot-top)*.35,cx-half,bot);
+  g.quadraticCurveTo(cx,bot+14,cx+half,bot);
+  g.quadraticCurveTo(cx+half,top+(bot-top)*.35,cx+half*.42,top);
+  g.quadraticCurveTo(cx,top-16,cx-half*.42,top);g.fill();
+  g.strokeStyle="rgba(0,0,0,.35)";g.lineWidth=3;
+  g.beginPath();g.moveTo(cx,top+8);g.lineTo(cx,bot);g.stroke();
+  g.fillStyle="rgba(235,245,240,.5)";var r=rnd(cx);
+  for(var i=0;i<34;i++){var x=cx-half+r()*half*2,y=top+r()*(bot-top);
+    g.beginPath();g.arc(x,y,1.6,0,7);g.fill()}
+}
+function sprXiaoman(back){return figure(function(g){
+  g.fillStyle="rgba(150,195,185,.28)";g.beginPath();g.ellipse(128,368,72,13,0,0,7);g.fill();
+  raincoat(g,128,86,344,76,"#e3bc1c","#8a6d0c");
+  g.fillStyle="#d9b41e";g.beginPath();g.ellipse(128,84,58,66,0,0,7);g.fill();
+  g.fillStyle="rgba(0,0,0,.22)";g.beginPath();g.ellipse(128,84,58,66,0,Math.PI*.15,Math.PI*.85);g.fill();
+  if(!back){
+    g.save();g.shadowColor="rgba(238,234,224,.95)";g.shadowBlur=26;
+    g.fillStyle="#ece7db";g.beginPath();g.ellipse(128,96,35,43,0,0,7);g.fill();g.restore();
+    g.fillStyle="rgba(52,54,52,.55)";
+    g.beginPath();g.ellipse(114,92,4.5,7,0,0,7);g.fill();
+    g.beginPath();g.ellipse(142,92,4.5,7,0,0,7);g.fill();
+    g.strokeStyle="rgba(90,80,76,.5)";g.lineWidth=2.4;
+    g.beginPath();g.arc(128,118,9,.25,Math.PI-.25);g.stroke();
+    g.fillStyle="rgba(20,20,20,.85)";g.fillRect(66,150,124,7);
+  }else{
+    g.fillStyle="rgba(120,92,10,.55)";g.beginPath();g.ellipse(128,96,34,44,0,0,7);g.fill();
+  }
+  g.fillStyle="#e6ded0";
+  g.beginPath();g.ellipse(104,360,15,7,0,0,7);g.fill();
+  g.beginPath();g.ellipse(152,360,15,7,0,0,7);g.fill();
+})}
+function sprZhou(){return figure(function(g){
+  g.fillStyle="rgba(120,160,150,.2)";g.beginPath();g.ellipse(128,370,66,11,0,0,7);g.fill();
+  raincoat(g,128,104,356,72,"#3d5a4c","#1c2e26");
+  g.fillStyle="#c9b8a4";g.beginPath();g.ellipse(128,72,34,42,0,0,7);g.fill();
+  g.fillStyle="#9aa09c";g.beginPath();g.ellipse(128,44,36,20,0,Math.PI,0);g.fill();
+  g.fillRect(92,40,10,44);g.fillRect(154,40,10,44);
+  g.strokeStyle="rgba(60,48,40,.8)";g.lineWidth=3;
+  g.beginPath();g.moveTo(106,68);g.lineTo(120,72);g.moveTo(150,68);g.lineTo(136,72);g.stroke();
+  g.fillStyle="#2c2c2c";g.beginPath();g.arc(113,80,3.4,0,7);g.arc(143,80,3.4,0,7);g.fill();
+  g.strokeStyle="rgba(80,60,50,.85)";g.lineWidth=3;
+  g.beginPath();g.moveTo(114,104);g.quadraticCurveTo(128,98,142,104);g.stroke();
+  g.strokeStyle="#c8b96a";g.lineWidth=3;g.beginPath();g.arc(196,238,13,0,7);g.stroke();
+  g.beginPath();g.moveTo(196,251);g.lineTo(196,282);g.moveTo(196,266);g.lineTo(208,266);g.stroke();
+  g.beginPath();g.moveTo(186,248);g.lineTo(178,276);g.stroke();
+  g.fillStyle="#26332c";g.fillRect(88,352,26,26);g.fillRect(142,352,26,26);
+})}
+function sprChenXia(){return figure(function(g){
+  g.fillStyle="rgba(0,0,0,.35)";g.beginPath();g.ellipse(128,366,80,14,0,0,7);g.fill();
+  g.fillStyle="#4c5a63";g.beginPath();
+  g.moveTo(64,360);g.quadraticCurveTo(56,240,96,196);g.quadraticCurveTo(128,172,162,196);
+  g.quadraticCurveTo(200,244,194,360);g.closePath();g.fill();
+  g.fillStyle="#ddd2c2";g.beginPath();g.ellipse(128,158,32,40,0,0,7);g.fill();
+  g.fillStyle="#23201e";g.beginPath();g.ellipse(128,132,38,34,0,Math.PI,0);g.fill();
+  g.fillRect(90,126,13,96);g.fillRect(153,126,13,96);
+  g.strokeStyle="rgba(70,58,50,.8)";g.lineWidth=2.6;
+  g.beginPath();g.moveTo(106,160);g.quadraticCurveTo(114,165,122,160);
+  g.moveTo(134,160);g.quadraticCurveTo(142,165,150,160);g.stroke();
+  g.beginPath();g.moveTo(118,184);g.quadraticCurveTo(128,188,138,184);g.stroke();
+  g.strokeStyle="#b03a30";g.lineWidth=5;
+  g.beginPath();g.arc(196,300,13,0,7);g.stroke();
+  g.beginPath();g.moveTo(196,313);g.quadraticCurveTo(206,336,198,352);g.stroke();
+})}
+function sprSuQin(){return figure(function(g){
+  g.globalAlpha=.92;
+  raincoat(g,128,116,358,66,"#5d707c","#2c3a42");
+  g.fillStyle="#d8cbb8";g.beginPath();g.ellipse(128,80,31,39,0,0,7);g.fill();
+  g.fillStyle="#1e1c1a";g.beginPath();g.ellipse(128,52,34,24,0,Math.PI,0);g.fill();
+  g.beginPath();g.arc(128,34,13,0,7);g.fill();
+  g.fillRect(94,48,10,70);g.fillRect(152,48,10,70);
+  g.fillStyle="rgba(44,44,44,.75)";
+  g.beginPath();g.ellipse(116,80,3.6,5.6,0,0,7);g.fill();
+  g.beginPath();g.ellipse(140,80,3.6,5.6,0,0,7);g.fill();
+  g.strokeStyle="rgba(120,70,60,.8)";g.lineWidth=2.6;
+  g.beginPath();g.arc(128,98,8,.3,Math.PI-.3);g.stroke();
+  g.fillStyle="#e8e2d2";g.fillRect(96,150,64,20);
+  g.fillStyle="#8a4a3a";g.font="bold 15px sans-serif";g.textAlign="center";g.fillText("清洁",128,165);
+  g.fillStyle="#ddd2c2";g.beginPath();g.ellipse(104,366,15,7,0,0,7);g.fill();
+  g.fillStyle="#2c2c2c";g.fillRect(140,352,28,16);
+  g.globalAlpha=1;
+})}
+function sprFather(){return figure(function(g){
+  g.fillStyle="#3c4a52";g.beginPath();
+  g.moveTo(66,372);g.lineTo(76,150);g.quadraticCurveTo(128,118,180,150);g.lineTo(190,372);g.closePath();g.fill();
+  g.fillStyle="#c9b096";g.beginPath();g.ellipse(128,86,33,41,0,0,7);g.fill();
+  g.fillStyle="#26221f";g.beginPath();g.ellipse(128,58,35,20,0,Math.PI,0);g.fill();
+  g.fillStyle="rgba(40,36,32,.85)";
+  g.beginPath();g.ellipse(115,86,3.6,5,0,0,7);g.fill();
+  g.beginPath();g.ellipse(141,86,3.6,5,0,0,7);g.fill();
+  g.strokeStyle="rgba(90,64,50,.9)";g.lineWidth=3;
+  g.beginPath();g.moveTo(114,110);g.lineTo(142,110);g.stroke();
+  var gr=g.createRadialGradient(182,150,4,182,150,58);
+  gr.addColorStop(0,"rgba(255,190,70,.95)");gr.addColorStop(.45,"rgba(230,100,30,.75)");gr.addColorStop(1,"rgba(200,60,20,0)");
+  g.fillStyle=gr;g.beginPath();g.ellipse(182,150,42,62,.4,0,7);g.fill();
+  g.fillStyle="#c8b96a";g.fillRect(112,196,32,10);
+})}
+function sprBoy(){return figure(function(g){
+  g.fillStyle="#54606a";g.beginPath();
+  g.moveTo(80,368);g.lineTo(88,190);g.quadraticCurveTo(128,162,168,190);g.lineTo(176,368);g.closePath();g.fill();
+  g.fillStyle="#d8c2a6";g.beginPath();g.ellipse(128,132,31,38,0,0,7);g.fill();
+  g.fillStyle="#201d1b";g.beginPath();g.ellipse(128,106,33,20,0,Math.PI,0);g.fill();
+  g.fillStyle="rgba(40,36,32,.9)";
+  g.beginPath();g.ellipse(116,132,3.6,5.4,0,0,7);g.fill();
+  g.beginPath();g.ellipse(140,132,3.6,5.4,0,0,7);g.fill();
+  g.strokeStyle="rgba(90,64,50,.9)";g.lineWidth=3;
+  g.beginPath();g.arc(128,156,8,Math.PI+.4,-.4);g.stroke();
+  g.strokeStyle="#b03a30";g.lineWidth=5;g.beginPath();g.arc(128,238,17,0,7);g.stroke();
+  g.strokeStyle="#d8c878";g.lineWidth=6;g.beginPath();g.moveTo(128,255);g.lineTo(128,292);
+  g.moveTo(128,276);g.lineTo(144,276);g.stroke();
+})}
+/* ---- 道具精灵 ---- */
+function prop(draw,w,h){return mkCanvas(w||256,h||256,draw)}
+var SPR={};
+function buildSprites(){
+  SPR.xiaoman=sprXiaoman(false);SPR.xiaomanBack=sprXiaoman(true);
+  SPR.zhou=sprZhou();SPR.chenxia=sprChenXia();SPR.suqin=sprSuQin();
+  SPR.father=sprFather();SPR.boy=sprBoy();
+  SPR.mailbox=prop(function(g){g.fillStyle="#33413c";g.fillRect(8,30,240,200);
+    g.strokeStyle="#16201c";g.lineWidth=3;
+    for(var r=0;r<4;r++)for(var c=0;c<4;c++){var x=16+c*58,y=40+r*46;
+      g.fillStyle=(r===3&&c===3)?"#4c5f55":"#3d4f47";g.fillRect(x,y,50,38);
+      g.strokeRect(x,y,50,38);g.fillStyle="#10161a";g.fillRect(x+8,y+8,34,5);
+      g.fillStyle="#cdbd8a";g.font="bold 13px monospace";g.textAlign="center";
+      g.fillText(String(101+r*100+c+ (r===3?0:0)).slice(0,3),x+25,y+32);}
+    g.fillStyle="#e8c832";g.font="bold 15px monospace";g.fillText("404",16+3*58+25,40+3*46+32);
+    g.fillStyle="rgba(220,235,228,.35)";for(var i=0;i<20;i++)g.fillRect(14+Math.random()*228,34,2,30+Math.random()*80);
+  });
+  SPR.intercom=prop(function(g){g.fillStyle="#5a5a50";g.fillRect(78,40,100,176);
+    g.strokeStyle="#222";g.lineWidth=4;g.strokeRect(78,40,100,176);
+    g.fillStyle="#22261f";for(var i=0;i<6;i++)g.fillRect(94,64+i*14,68,6);
+    g.fillStyle="#a33";g.beginPath();g.arc(128,176,10,0,7);g.fill();
+    g.fillStyle="#d8d2ba";g.font="bold 17px sans-serif";g.textAlign="center";g.fillText("对讲",128,206);},256,256);
+  SPR.fusebox=prop(function(g){g.fillStyle="#4a4238";g.fillRect(38,18,180,220);
+    g.strokeStyle="#1c1814";g.lineWidth=5;g.strokeRect(38,18,180,220);
+    var labels=["1F","2F","3F","4F"];
+    labels.forEach(function(L,i){var y=44+i*48;
+      g.fillStyle="#d8cdb0";g.fillRect(56,y,44,30);
+      g.fillStyle="#333";g.font="bold 19px monospace";g.textAlign="center";g.fillText(L,78,y+21);
+      g.strokeStyle="#c8b96a";g.lineWidth=6;g.beginPath();g.moveTo(140,y+15);g.lineTo(172,y+(i===3?2:26));g.stroke();
+      g.fillStyle="#222";g.beginPath();g.arc(140,y+15,7,0,7);g.fill();});
+    g.fillStyle="rgba(190,220,205,.3)";for(var i=0;i<16;i++)g.fillRect(44+Math.random()*168,22,2,40+Math.random()*120);});
+  SPR.switch4f=prop(function(g){g.fillStyle="#453d33";g.fillRect(48,14,160,228);
+    g.strokeStyle="#1c1814";g.lineWidth=5;g.strokeRect(48,14,160,228);
+    g.fillStyle="#e2d6b4";g.fillRect(74,34,108,42);
+    g.fillStyle="#7a2018";g.font="bold 27px sans-serif";g.textAlign="center";g.fillText("4F 储",128,64);
+    g.strokeStyle="#c8b96a";g.lineWidth=11;g.beginPath();g.moveTo(128,120);g.lineTo(128,196);g.stroke();
+    g.fillStyle="#8a2a20";g.beginPath();g.arc(128,204,17,0,7);g.fill();
+    g.fillStyle="#222";g.beginPath();g.arc(128,120,11,0,7);g.fill();});
+  SPR.toolbox=prop(function(g){g.fillStyle="#7a2e26";g.fillRect(28,120,200,96);
+    g.fillStyle="#93392e";g.fillRect(28,96,200,34);
+    g.strokeStyle="#3a1712";g.lineWidth=5;g.strokeRect(28,96,200,120);
+    g.strokeStyle="#c8b96a";g.lineWidth=7;g.beginPath();g.arc(128,96,38,Math.PI,0);g.stroke();
+    g.fillStyle="#c8b96a";g.fillRect(112,138,32,26);
+    g.strokeStyle="#b03a30";g.lineWidth=5;g.beginPath();g.arc(196,84,15,0,7);g.stroke();
+    g.strokeStyle="#e8d88a";g.lineWidth=6;g.beginPath();g.moveTo(196,99);g.lineTo(196,132);
+    g.moveTo(196,118);g.lineTo(212,118);g.stroke();});
+  SPR.wardrobe=prop(function(g){g.fillStyle="#4c3a28";g.fillRect(38,8,180,240);
+    g.strokeStyle="#241a10";g.lineWidth=5;g.strokeRect(38,8,180,240);
+    g.beginPath();g.moveTo(128,8);g.lineTo(128,248);g.stroke();
+    g.strokeRect(56,30,54,190);g.strokeRect(146,30,54,190);
+    g.fillStyle="#c8b96a";g.beginPath();g.arc(114,132,6,0,7);g.arc(142,132,6,0,7);g.fill();
+    g.fillStyle="rgba(220,235,228,.28)";
+    g.beginPath();g.ellipse(96,96,9,13,.4,0,7);g.fill();
+    for(var i=0;i<4;i++){g.beginPath();g.ellipse(82+i*9,76-i*2,3.4,6,.3,0,7);g.fill()}},256,256);
+  SPR.desk=prop(function(g){g.fillStyle="#5a4630";g.fillRect(14,118,228,20);
+    g.fillRect(26,138,18,104);g.fillRect(212,138,18,104);
+    g.fillStyle="#6d5638";g.fillRect(150,138,80,66);
+    g.strokeStyle="#2c2014";g.lineWidth=4;g.strokeRect(150,138,80,66);
+    g.fillStyle="#d8d2c2";g.fillRect(40,92,74,26);
+    g.fillStyle="#7a2e26";g.fillRect(128,84,58,34);
+    g.fillStyle="rgba(230,235,225,.75)";g.beginPath();g.ellipse(66,84,34,30,0,Math.PI,0);g.fill();});
+  SPR.height=prop(function(g){g.fillStyle="rgba(210,200,170,.16)";g.fillRect(66,10,124,236);
+    g.strokeStyle="rgba(50,44,36,.9)";g.lineWidth=3;
+    [70,104,138,172].forEach(function(y){g.beginPath();g.moveTo(84,y);g.lineTo(150,y);g.stroke()});
+    g.fillStyle="rgba(50,44,36,.95)";g.font="16px sans-serif";g.textAlign="left";
+    g.fillText("陈屿 十四岁",88,62);g.fillText("陈夏 七岁",88,166);
+    g.fillStyle="rgba(160,40,32,.85)";g.font="bold 15px sans-serif";g.fillText("2006.4",150,214);});
+  SPR.chair=prop(function(g){g.strokeStyle="#8a6d42";g.lineWidth=9;
+    g.beginPath();g.ellipse(128,104,72,86,0,0,7);g.stroke();
+    g.lineWidth=3;for(var i=-3;i<=3;i++){g.beginPath();g.moveTo(128+i*19,26);g.lineTo(128+i*19,182);g.stroke()}
+    g.fillStyle="#a3804f";g.beginPath();g.ellipse(128,196,82,24,0,0,7);g.fill();
+    g.strokeStyle="#6d5630";g.lineWidth=8;
+    g.beginPath();g.moveTo(70,210);g.lineTo(58,250);g.moveTo(186,210);g.lineTo(198,250);g.stroke();});
+  SPR.fan=prop(function(g){g.strokeStyle="#7d8a86";g.lineWidth=4;
+    g.beginPath();g.arc(128,104,82,0,7);g.stroke();
+    g.beginPath();g.arc(128,104,58,0,7);g.stroke();
+    g.fillStyle="rgba(190,205,198,.75)";
+    for(var i=0;i<3;i++){g.save();g.translate(128,104);g.rotate(i*2.1);
+      g.beginPath();g.ellipse(0,-42,26,44,.5,0,7);g.fill();g.restore()}
+    g.fillStyle="#4c5a55";g.beginPath();g.arc(128,104,17,0,7);g.fill();
+    g.fillRect(120,182,16,44);g.beginPath();g.ellipse(128,238,58,14,0,0,7);g.fill();});
+  SPR.tin=prop(function(g){g.fillStyle="#8a4a3a";g.beginPath();g.ellipse(128,150,86,58,0,0,7);g.fill();
+    g.fillStyle="#a85a44";g.beginPath();g.ellipse(128,128,86,40,0,0,7);g.fill();
+    g.strokeStyle="#5a2c20";g.lineWidth=4;g.beginPath();g.ellipse(128,128,86,40,0,0,7);g.stroke();
+    g.fillStyle="#e8dcc0";g.font="bold 24px serif";g.textAlign="center";g.fillText("饼干",128,138);
+    g.fillStyle="#f2ead2";g.fillRect(168,66,58,74);
+    g.fillStyle="#5d707c";g.beginPath();g.arc(190,94,12,0,7);g.fill();
+    g.fillStyle="#d9b41e";g.beginPath();g.arc(208,112,10,0,7);g.fill();});
+  SPR.firecab=prop(function(g){g.save();g.translate(128,150);g.rotate(-.32);
+    g.fillStyle="#8a241c";g.fillRect(-104,-74,208,148);
+    g.strokeStyle="#4a120d";g.lineWidth=6;g.strokeRect(-104,-74,208,148);
+    g.fillStyle="rgba(190,220,230,.35)";g.fillRect(-84,-52,72,104);
+    g.fillStyle="#e8dcc0";g.font="bold 34px sans-serif";g.textAlign="center";g.fillText("消防",44,-6);
+    g.font="bold 20px sans-serif";g.fillText("灭火器",44,30);g.restore();});
+  SPR.bed=prop(function(g){g.strokeStyle="#5a6468";g.lineWidth=8;
+    g.beginPath();g.moveTo(22,60);g.lineTo(22,220);g.moveTo(234,96);g.lineTo(234,220);g.stroke();
+    g.beginPath();g.moveTo(22,60);g.lineTo(234,96);g.stroke();
+    g.fillStyle="#7d8a8c";g.fillRect(22,168,212,26);
+    g.fillStyle="#b8beb2";g.fillRect(28,146,120,26);
+    g.fillStyle="#e2ddd0";g.fillRect(30,128,62,26);
+    g.fillStyle="#8a7a5a";g.fillRect(120,150,104,20);});
+  SPR.backpack=prop(function(g){g.fillStyle="#4c6a8a";g.beginPath();
+    g.moveTo(70,236);g.quadraticCurveTo(58,110,128,84);g.quadraticCurveTo(198,110,186,236);g.closePath();g.fill();
+    g.fillStyle="#d9b41e";g.beginPath();g.arc(128,156,34,0,7);g.fill();
+    g.fillStyle="#333";g.beginPath();g.arc(116,148,4,0,7);g.arc(140,148,4,0,7);g.fill();
+    g.strokeStyle="#333";g.lineWidth=3;g.beginPath();g.arc(128,162,13,.3,Math.PI-.3);g.stroke();
+    g.fillStyle="#3a546e";g.fillRect(92,196,72,40);});
+  SPR.raincoatPile=prop(function(g){g.fillStyle="rgba(150,195,185,.3)";
+    g.beginPath();g.ellipse(128,196,96,26,0,0,7);g.fill();
+    g.fillStyle="#c9a816";g.beginPath();
+    g.moveTo(38,196);g.quadraticCurveTo(70,120,128,116);g.quadraticCurveTo(196,122,220,196);
+    g.quadraticCurveTo(128,220,38,196);g.fill();
+    g.fillStyle="#a8890f";g.beginPath();g.ellipse(128,128,42,26,0,0,7);g.fill();
+    g.fillStyle="rgba(235,245,240,.55)";for(var i=0;i<22;i++){g.beginPath();
+      g.arc(56+Math.random()*150,128+Math.random()*66,2,0,7);g.fill()}});
+  SPR.stairs=prop(function(g){for(var i=0;i<6;i++){g.fillStyle=i%2?"#4c5852":"#5d6b63";
+      g.fillRect(26+i*8,216-i*34,204-i*16,34);
+      g.fillStyle="rgba(210,235,225,.22)";g.fillRect(26+i*8,216-i*34,204-i*16,5)}
+    g.strokeStyle="#2c3532";g.lineWidth=8;g.beginPath();g.moveTo(24,210);g.lineTo(226,26);g.stroke();
+    g.lineWidth=5;for(var j=0;j<5;j++){g.beginPath();g.moveTo(52+j*42,186-j*34);g.lineTo(52+j*42,222-j*34);g.stroke()}});
+  SPR.bin=prop(function(g){g.fillStyle="#5d6462";g.beginPath();
+    g.moveTo(74,90);g.lineTo(182,90);g.lineTo(168,244);g.lineTo(88,244);g.closePath();g.fill();
+    g.strokeStyle="#2c3230";g.lineWidth=5;g.stroke();
+    var gr=g.createRadialGradient(128,84,4,128,84,66);
+    gr.addColorStop(0,"rgba(255,200,90,.95)");gr.addColorStop(.5,"rgba(230,110,35,.7)");gr.addColorStop(1,"rgba(200,60,20,0)");
+    g.fillStyle=gr;g.beginPath();g.ellipse(128,74,52,58,0,0,7);g.fill();
+    g.fillStyle="#e8dcb8";g.fillRect(96,58,44,30);g.fillRect(138,70,36,24);});
+  SPR.footprints=prop(function(g){g.fillStyle="rgba(205,232,224,.55)";
+    [[92,196,.25],[150,150,-.2],[96,104,.2],[148,58,-.15]].forEach(function(p){
+      g.save();g.translate(p[0],p[1]);g.rotate(p[2]);
+      g.beginPath();g.ellipse(0,0,13,24,0,0,7);g.fill();
+      for(var i=0;i<4;i++){g.beginPath();g.arc(-10+i*7,-28,3.6,0,7);g.fill()}
+      g.restore()});});
+  SPR.pendant=prop(function(g){g.strokeStyle="#a8894a";g.lineWidth=4;
+    g.beginPath();g.arc(128,86,58,Math.PI*.15,Math.PI*.85,true);g.stroke();
+    g.fillStyle="#b08d4f";g.beginPath();g.ellipse(128,168,42,52,0,0,7);g.fill();
+    g.fillStyle="#e8dcbe";g.beginPath();g.ellipse(128,168,32,42,0,0,7);g.fill();
+    g.fillStyle="#5d707c";g.beginPath();g.arc(116,156,13,0,7);g.fill();
+    g.fillStyle="#d9b41e";g.beginPath();g.arc(140,176,11,0,7);g.fill();});
+  SPR.ledger=prop(function(g){g.fillStyle="#e0d4ae";g.fillRect(58,52,140,168);
+    g.fillStyle="rgba(120,80,40,.5)";g.fillRect(58,196,140,24);
+    g.strokeStyle="rgba(80,70,50,.8)";g.lineWidth=2;
+    for(var i=0;i<6;i++){g.beginPath();g.moveTo(72,86+i*20);g.lineTo(184,86+i*20);g.stroke()}
+    g.fillStyle="#4a3a28";g.font="bold 19px serif";g.textAlign="center";g.fillText("账本",128,76);});
+  SPR.sheet=prop(function(g){g.fillStyle="rgba(216,220,210,.92)";g.beginPath();
+    g.moveTo(36,244);g.quadraticCurveTo(40,110,128,84);g.quadraticCurveTo(216,110,220,244);g.closePath();g.fill();
+    g.fillStyle="rgba(140,150,145,.4)";g.beginPath();g.ellipse(128,120,52,36,0,0,7);g.fill();
+    g.strokeStyle="rgba(120,130,125,.5)";g.lineWidth=3;
+    g.beginPath();g.moveTo(80,140);g.quadraticCurveTo(76,200,84,244);
+    g.moveTo(176,140);g.quadraticCurveTo(180,200,172,244);g.stroke();});
+  SPR.calendar=prop(function(g){g.fillStyle="#e6ddc6";g.fillRect(58,26,140,204);
+    g.fillStyle="#a33a2c";g.fillRect(58,26,140,44);
+    g.fillStyle="#f4ecd8";g.font="bold 26px serif";g.textAlign="center";g.fillText("四月",128,58);
+    g.strokeStyle="#b03a30";g.lineWidth=4;g.beginPath();g.ellipse(128,140,44,34,0,0,7);g.stroke();
+    g.fillStyle="#4a4034";g.font="17px sans-serif";g.fillText("永宁里 4 号楼",128,206);
+    g.fillText("拆前最后一次",128,230);});
+}
+
+/* ---------- 地图 ---------- */
+/* #湿墙 W墙纸 T瓷砖 N新砌墙 O窗 D普通门 1-4房门 C储物间矮门 .空地 */
+var MAPS={
+lobby:{name:"永宁里 4 号楼 · 一楼大堂",rows:[
+"##################",
+"#................#",
+"#................#",
+"#........#########",
+"#........D.......#",
+"#........#.......#",
+"#........#.......#",
+"#........#.......#",
+"#........#.......#",
+"#........#########",
+"#................#",
+"########OO########"]},
+floor4:{name:"四楼走廊",rows:[
+"######################",
+"#W...#W...#W....#W...#",
+"#....#....#.....#....#",
+"#....#....#.....#....#",
+"#....#....#.....#....#",
+"###1####2###3#####4###",
+"#....................N",
+"#....................N",
+"#....................N",
+"####OOOO####OOOO######"]},
+half:{name:"三楼半 · 配电间",rows:[
+"##########",
+"#........#",
+"#........#",
+"#........#",
+"#........#",
+"####D#####"]},
+duty:{name:"二楼值班室",rows:[
+"############",
+"#..........#",
+"#..........#",
+"#..........#",
+"#..........#",
+"#..........#",
+"#####D######"]},
+storage:{name:"储物间",rows:[
+"########",
+"#......#",
+"#......#",
+"#......#",
+"#......#",
+"###D####"]}
+};
+Object.keys(MAPS).forEach(function(k){var m=MAPS[k];
+  m.w=Math.max.apply(null,m.rows.map(function(r){return r.length}));
+  m.rows=m.rows.map(function(r){while(r.length<m.w)r+="#";return r});
+  m.h=m.rows.length;});
+function tileAt(map,x,y){var m=MAPS[map];
+  if(x<0||y<0||x>=m.w||y>=m.h)return "#";return m.rows[y][x]}
+function isDoorTile(c){return "D1234C".indexOf(c)>=0}
+function solidAt(map,x,y){
+  var c=tileAt(map,Math.floor(x),Math.floor(y));
+  if(c===".")return false;
+  if(isDoorTile(c))return !S.doors[map+":"+Math.floor(x)+","+Math.floor(y)];
+  return true;
+}
+function canStand(x,y){var r=.19;
+  return !solidAt(S.map,x-r,y-r)&&!solidAt(S.map,x+r,y-r)&&
+         !solidAt(S.map,x-r,y+r)&&!solidAt(S.map,x+r,y+r)}
+
+/* ---------- 目标 ---------- */
+var STAGE_ORDER=["prologue","mailbox","zhou1","fuse_find","fuse_install","stairs_up",
+ "to404","toolbox","recorder","peephole","to403","tin","hide","corridor_end",
+ "try_door","half_switch","memory","duty_talk","duty_items","final_door","storage","ended"];
+function stageIdx(s){return STAGE_ORDER.indexOf(s||S.stage)}
+var OBJECTIVES={
+ prologue:["序章","接听电话"],
+ mailbox:["第一章 · 一楼","去 404 号信箱，看看里面有什么"],
+ zhou1:["第一章 · 一楼","和楼梯口的老人说话"],
+ fuse_find:["第一章 · 一楼","去东侧配电间，找到被拔掉的保险丝"],
+ fuse_install:["第一章 · 一楼","把保险丝装回电箱，推上总闸"],
+ stairs_up:["第一章 · 一楼","上四楼。别碰新砌的那面墙"],
+ to404:["第二章 · 四楼","进 404——你们以前住的地方"],
+ toolbox:["第二章 · 404","查看父亲的工作台和工具箱"],
+ recorder:["第二章 · 404","播放工具箱底下的录音笔"],
+ peephole:["第二章 · 404","门外有声音。去看猫眼"],
+ to403:["第二章 · 四楼","湿脚印通向 403。进去看看"],
+ tin:["第二章 · 403","打开藤椅旁的铁皮饼干盒"],
+ hide:["第二章 · 403","童谣近了——躲进衣柜，别出声"],
+ corridor_end:["第二章 · 四楼","去走廊尽头，看那面新砌的墙"],
+ try_door:["第二章 · 四楼","用红绳钥匙试试那扇矮门"],
+ half_switch:["第三章 · 楼梯间","下楼去三楼半配电间，推「4F 储」闸刀"],
+ memory:["第三章 · 那一夜","看着。别回头"],
+ duty_talk:["第三章 · 值班室","问周德海：储物间里到底有什么"],
+ duty_items:["第三章 · 值班室","捡起地上的账本残页和铜挂坠"],
+ final_door:["第四章 · 储物间","回四楼，用红绳钥匙打开矮门"],
+ storage:["第四章 · 储物间","她在等你开口"],
+ ended:["终章",""]};
+function objectiveText(){
+  if(S.stage==="duty_items"||S.stage==="final_door"){
+    var miss=[];
+    if(!S.inv.ledger)miss.push("账本残页");
+    if(!S.inv.pendant)miss.push("铜挂坠");
+    if(miss.length&&S.map!=="duty")
+      return "回四楼储物间——但"+miss.join("、")+"还没拿到（在二楼值班室，可下楼回去拿）";
+  }
+  return (OBJECTIVES[S.stage]||["",""])[1];
+}
+function refreshHUD(){
+  var o=OBJECTIVES[S.stage]||["",""];
+  $("objChap").textContent=o[0];$("objText").textContent=objectiveText();
+  var bar=$("invBar");bar.innerHTML="";
+  Object.keys(ITEMS).forEach(function(k){if(S.inv[k]){
+    var d=document.createElement("span");d.className="invChip"+(k==="redkey"?" key":"");
+    d.textContent=ITEMS[k];bar.appendChild(d);}});
+}
+
+/* ---------- 场景精灵 ---------- */
+function sceneSprites(){
+  var list=[],st=stageIdx(),f=S.flags;
+  function add(img,x,y,h,yOff){list.push({img:img,x:x,y:y,h:h||.72,yOff:yOff||0})}
+  if(S.map==="lobby"){
+    add(SPR.mailbox,3.4,1.35,.95);add(SPR.intercom,6.2,1.3,.62,.18);
+    add(SPR.calendar,12.6,1.3,.7,.12);add(SPR.stairs,1.35,6.5,1.0);
+    add(SPR.fusebox,15.6,3.55,.85,.08);add(SPR.toolbox,11.2,8.3,.42);
+    add(SPR.footprints,5.4,8.6,.3);
+    if(f.zhouLobby)add(SPR.zhou,2.6,5.2,.86);
+    if(f.zhouLanding)add(SPR.zhou,1.7,4.6,.86);
+  }else if(S.map==="floor4"){
+    add(SPR.stairs,1.35,7.5,1.0);
+    add(SPR.sheet,17.6,3.9,.78);add(SPR.sheet,19.7,3.9,.72);
+    add(SPR.desk,19.2,1.7,.66);add(SPR.height,17.35,2.6,.8,.06);
+    if(st<=stageIdx("toolbox"))add(SPR.toolbox,18.4,2.5,.4);
+    add(SPR.chair,11.6,2.0,.72);add(SPR.fan,14.4,1.8,.78);
+    if(st<=stageIdx("tin"))add(SPR.tin,11.6,3.4,.4);
+    add(SPR.wardrobe,13.55,4.35,.98);
+    if(f.footprints403){add(SPR.footprints,17.6,6.3,.3);add(SPR.footprints,15.2,6.6,.3);
+      add(SPR.footprints,12.9,6.3,.3)}
+    if(f.cabinetFallen)add(SPR.firecab,20.1,8.15,.55);
+    else add(SPR.firecab,20.55,7.5,.85);
+    if(f.memory){
+      if(f.memCast>=1)add(SPR.boy,16.6,6.6,.62);
+      if(f.memCast>=2)add(SPR.father,17.8,6.4,.88);
+      if(f.memCast>=4)add(SPR.zhou,4.6,7.6,.86);
+      if(f.memCast>=5)add(SPR.suqin,6.4,7.4,.84);
+      if(f.memCast>=6)add(SPR.xiaoman,20.2,7.5,.58);
+    }
+  }else if(S.map==="half"){
+    add(SPR.switch4f,5.5,1.35,.9,.05);add(SPR.toolbox,2.2,4.2,.42);
+    add(SPR.footprints,5.4,4.3,.3);
+  }else if(S.map==="duty"){
+    add(SPR.bed,2.4,2.2,.6);add(SPR.desk,9.6,1.8,.66);
+    add(SPR.bin,6.6,3.4,.55);
+    if(f.zhouDuty)add(SPR.zhou,7.8,4.6,.86);
+    if(!S.inv.ledger&&st>=stageIdx("duty_items"))add(SPR.ledger,6.1,4.6,.3);
+    if(!S.inv.pendant&&st>=stageIdx("duty_items"))add(SPR.pendant,7.3,5.1,.3);
+  }else if(S.map==="storage"){
+    add(SPR.bed,2.0,1.9,.55);add(SPR.backpack,6.3,1.8,.45);
+    add(SPR.tin,5.6,4.2,.36);
+    if(!f.xiaomanGone)add(f.xiaomanTurned?SPR.xiaoman:SPR.xiaomanBack,4.4,2.6,.56);
+    else add(SPR.raincoatPile,4.4,2.9,.3);
+    add(SPR.chenxia,6.1,3.1,.6);
+    if(f.suqinHere)add(SPR.suqin,3.4,4.6,.82);
+  }
+  return list;
+}
+
+/* ---------- 渲染 ---------- */
+var cv=$("game"),ctx=cv.getContext("2d"),VW=0,VH=0;
+function resize(){
+  var dpr=Math.min(window.devicePixelRatio||1,1.6);
+  VW=cv.clientWidth||window.innerWidth;VH=cv.clientHeight||window.innerHeight;
+  cv.width=Math.round(VW*dpr);cv.height=Math.round(VH*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+window.addEventListener("resize",resize);
+var bobT=0,shakeT=0,flicker=1;
+function render(now){
+  if(!VW)resize();
+  var w=VW,h=VH,memory=!!S.flags.memory,dawn=!!S.flags.dawn;
+  /* 天花板与地面 */
+  var ceil=ctx.createLinearGradient(0,0,0,h*.55);
+  ceil.addColorStop(0,memory?"#1c0a08":dawn?"#3d4a48":"#0a1113");
+  ceil.addColorStop(1,memory?"#341410":dawn?"#5d6b64":"#16211f");
+  ctx.fillStyle=ceil;ctx.fillRect(0,0,w,h*.56);
+  var fl=ctx.createLinearGradient(0,h*.5,0,h);
+  fl.addColorStop(0,memory?"#2c130e":dawn?"#4c5a54":"#141e1c");
+  fl.addColorStop(1,memory?"#120605":dawn?"#2c3834":"#05090a");
+  ctx.fillStyle=fl;ctx.fillRect(0,h*.5,w,h*.5);
+  /* 地面水洼反光 */
+  ctx.save();ctx.globalAlpha=.5;
+  for(var i=0;i<26;i++){var yy=h*.56+((i*67)%(h*.42)),xx=(i*173+((S.ang*220)|0))%(w+160)-80;
+    var ww=30+((i*41)%90)*(yy/h);
+    ctx.fillStyle=memory?"rgba(255,120,70,.10)":"rgba(170,215,200,.10)";
+    ctx.beginPath();ctx.ellipse(xx,yy,ww,2.2+yy/h*3,0,0,7);ctx.fill()}
+  ctx.restore();
+  var horizon=h*.52+Math.sin(bobT*2)*3+(shakeT>0?(Math.random()-.5)*shakeT*14:0);
+  var focal=h*.92,fov=1.15,colW=w>700?3:3;
+  var cols=Math.ceil(w/colW),zbuf=new Float32Array(cols);
+  var powerGlow=S.power?.18:.09;
+  if(S.map==="floor4"&&S.power&&!memory)
+    flicker=(Math.sin(now*.013)>0.93||Math.random()<.012)?.35:1;
+  else flicker=1;
+  for(var ci=0;ci<cols;ci++){
+    var sx=ci*colW,camX=(sx/w-.5)*2;
+    var rayAng=S.ang+Math.atan(camX*Math.tan(fov/2));
+    var dx=Math.cos(rayAng),dy=Math.sin(rayAng);
+    var mapX=Math.floor(S.px),mapY=Math.floor(S.py);
+    var ddx=Math.abs(1/(dx||1e-9)),ddy=Math.abs(1/(dy||1e-9));
+    var stepX=dx<0?-1:1,stepY=dy<0?-1:1;
+    var sdx=dx<0?(S.px-mapX)*ddx:(mapX+1-S.px)*ddx;
+    var sdy=dy<0?(S.py-mapY)*ddy:(mapY+1-S.py)*ddy;
+    var side=0,hit="#",dist=0,guard=0;
+    while(guard++<40){
+      if(sdx<sdy){dist=sdx;sdx+=ddx;mapX+=stepX;side=0}
+      else{dist=sdy;sdy+=ddy;mapY+=stepY;side=1}
+      var c=tileAt(S.map,mapX,mapY);
+      if(c!=="."){
+        if(isDoorTile(c)&&S.doors[S.map+":"+mapX+","+mapY])continue;
+        hit=c;break;
+      }
+    }
+    var perp=dist*Math.cos(rayAng-S.ang);if(perp<.05)perp=.05;
+    zbuf[ci]=perp;
+    var wallH=focal/perp,top=horizon-wallH/2;
+    var hitX=side===0?S.py+dist*dy:S.px+dist*dx;
+    var texX=hitX-Math.floor(hitX);if(side===0&&dx>0)texX=1-texX;if(side===1&&dy<0)texX=1-texX;
+    var tex=TEX[hit]||TEX["#"];
+    if(hit==="N"&&S.flags.storageRevealed&&S.map==="floor4"&&mapX===21&&mapY===7)tex=TEX.C;
+    ctx.drawImage(tex,texX*255,0,2,256,sx,top,colW+1,wallH);
+    var centerF=1-Math.abs(camX)*.72;
+    var light=(dawn?.75:powerGlow*flicker)+
+      (S.flashOn?clamp(1.38-perp/11,0,1)*(.24+.76*centerF):0);
+    if(memory)light=Math.max(light,.34*centerF+.12);
+    var dark=clamp(1-light,0,.94)+(side?.09:0);
+    ctx.fillStyle="rgba(2,6,7,"+clamp(dark,0,.96)+")";
+    ctx.fillRect(sx,top,colW+1,wallH);
+    if(memory){ctx.fillStyle="rgba(190,50,26,"+clamp(.30-perp*.02,.05,.3)+")";
+      ctx.fillRect(sx,top,colW+1,wallH)}
+  }
+  /* 精灵 */
+  var sprites=sceneSprites().map(function(s){
+    var dx=s.x-S.px,dy=s.y-S.py;
+    s.dist=Math.hypot(dx,dy);
+    var rel=Math.atan2(dy,dx)-S.ang;
+    while(rel>Math.PI)rel-=Math.PI*2;while(rel<-Math.PI)rel+=Math.PI*2;
+    s.rel=rel;return s;
+  }).filter(function(s){return Math.abs(s.rel)<1.25&&s.dist>.18})
+    .sort(function(a,b){return b.dist-a.dist});
+  sprites.forEach(function(s){
+    var perp=s.dist*Math.cos(s.rel);if(perp<.1)return;
+    var sh=focal/perp*s.h,sw=sh*(s.img.width/s.img.height);
+    var cx=w/2+Math.tan(s.rel)/Math.tan(fov/2)*(w/2);
+    var bottom=horizon+focal/perp*.5-(s.yOff||0)*focal/perp;
+    var topS=bottom-sh;
+    var x0=Math.floor((cx-sw/2)/colW),x1=Math.ceil((cx+sw/2)/colW);
+    var centerF=1-Math.abs((cx/w-.5)*2)*.6;
+    var light=(dawn?.8:S.power?.2:.07)+(S.flashOn?clamp(1.3-perp/8,0,1)*(.3+.7*centerF):0);
+    if(memory)light=Math.max(light,.45);
+    for(var ci=Math.max(0,x0);ci<Math.min(cols,x1);ci++){
+      if(zbuf[ci]<perp-.12)continue;
+      var sx=ci*colW,u=(sx-(cx-sw/2))/sw;
+      if(u<0||u>1)continue;
+      ctx.drawImage(s.img,u*(s.img.width-2),0,3,s.img.height,sx,topS,colW+1,sh);
+      var dark=clamp(1-light,0,.93);
+      ctx.fillStyle="rgba(2,6,7,"+dark+")";ctx.fillRect(sx,topS,colW+1,sh);
+    }
+  });
+  /* 记忆烟雾 / 湿气 */
+  ctx.save();
+  var parts=memory?70:26;
+  for(var p=0;p<parts;p++){
+    var px=((p*197+now*(memory?.012:.004))%(w+120))-60;
+    var py=h*.18+((p*89)%(h*.6))+Math.sin(now*.0006+p)*12;
+    var pr=(memory?46:20)+((p*37)%50);
+    var gr=ctx.createRadialGradient(px,py,2,px,py,pr);
+    gr.addColorStop(0,memory?"rgba(120,70,58,.16)":"rgba(170,205,195,.05)");
+    gr.addColorStop(1,"rgba(0,0,0,0)");
+    ctx.fillStyle=gr;ctx.beginPath();ctx.arc(px,py,pr,0,7);ctx.fill();
+  }
+  ctx.restore();
+  /* 手电光锥 + 暗角 */
+  if(S.flashOn&&!dawn){
+    var lg=ctx.createRadialGradient(w/2,h*.52,10,w/2,h*.52,Math.max(w,h)*.72);
+    lg.addColorStop(0,"rgba(255,240,200,.10)");lg.addColorStop(.45,"rgba(255,240,200,.02)");
+    lg.addColorStop(1,"rgba(0,0,0,.55)");
+    ctx.fillStyle=lg;ctx.fillRect(0,0,w,h);
+  }else{
+    var vg=ctx.createRadialGradient(w/2,h/2,Math.min(w,h)*.32,w/2,h/2,Math.max(w,h)*.78);
+    vg.addColorStop(0,"rgba(0,0,0,0)");vg.addColorStop(1,"rgba(0,0,0,.62)");
+    ctx.fillStyle=vg;ctx.fillRect(0,0,w,h);
+  }
+  if(memory){ctx.fillStyle="rgba(160,36,18,.10)";ctx.fillRect(0,0,w,h)}
+}
+
+/* ---------- 演出系统：字幕 / 阅读卡 / 转场 ---------- */
+var playing=false,subQueue=null,subDone=null,cardOpen=false,sceneOpen=false,toastTimer=null;
+function toast(msg){var t=$("toast");t.textContent=msg;t.style.opacity=1;
+  clearTimeout(toastTimer);toastTimer=setTimeout(function(){t.style.opacity=0},2600)}
+function setStage(s){S.stage=s;refreshHUD();save()}
+function give(item){if(!S.inv[item]){S.inv[item]=true;toast("获得："+ITEMS[item]);sPickup();refreshHUD();save()}}
+function chapterCard(sub,title){
+  $("chapSub").textContent=sub;$("chapTitle").textContent=title;
+  var c=$("chapterCard");c.style.opacity=1;
+  setTimeout(function(){c.style.opacity=0},2400);
+}
+function fadeTo(cb){var f=$("fade");f.style.opacity=1;
+  setTimeout(function(){if(cb)cb();setTimeout(function(){f.style.opacity=0},120)},950)}
+function teleport(map,x,y,ang){S.map=map;S.px=x;S.py=y;if(ang!==undefined)S.ang=ang;save();refreshHUD()}
+/* lines: [说话人, 文本, 可选fx函数] */
+function playLines(lines,done){
+  subQueue=lines.slice();subDone=done||null;showLine();
+}
+function showLine(){
+  if(!subQueue||!subQueue.length){
+    $("subtitle").classList.add("hidden");subQueue=null;
+    var d=subDone;subDone=null;if(d)d();return;
+  }
+  var L=subQueue[0];
+  $("subWho").textContent=L[0]||"";
+  $("subText").textContent=L[1];
+  $("subtitle").classList.remove("hidden");
+  if(L[2])L[2]();
+}
+function advanceLine(){if(subQueue){subQueue.shift();showLine()}}
+$("subtitle").addEventListener("click",function(e){e.stopPropagation();audioInit();advanceLine()});
+function linesBusy(){return !!subQueue||cardOpen||sceneOpen}
+function showCard(opts){
+  cardOpen=true;
+  $("cardTitle").textContent=opts.title||"";
+  $("cardFrom").textContent=opts.from||"";
+  $("cardBody").innerHTML=opts.body||"";
+  $("cardExtra").innerHTML=opts.extra||"";
+  var box=$("cardBtns");box.innerHTML="";
+  (opts.buttons||[{label:"收起"}]).forEach(function(b){
+    var btn=document.createElement("button");
+    btn.innerHTML=b.label+(b.hint?'<span class="hint">'+b.hint+"</span>":"");
+    if(b.danger)btn.className="danger";
+    btn.disabled=!!b.disabled;
+    btn.addEventListener("click",function(){audioInit();
+      if(!b.keepOpen)closeCard();
+      if(b.fn)b.fn();});
+    box.appendChild(btn);
+  });
+  $("cardOv").classList.remove("hidden");
+}
+function closeCard(){cardOpen=false;$("cardOv").classList.add("hidden")}
+/* 猫眼 / 衣柜场景 */
+var sceneKind=null,scenePhase=0;
+function openScene(kind){sceneKind=kind;scenePhase=0;sceneOpen=true;
+  var ov=$("sceneOv");ov.classList.remove("hidden");
+  ov.className="overlay"+(kind==="peephole"?" peephole":"");
+  drawScene();}
+function closeScene(){sceneOpen=false;$("sceneOv").classList.add("hidden")}
+function drawScene(){
+  var c=$("sceneCv"),g=c.getContext("2d"),w=c.width,h=c.height;
+  g.fillStyle="#05080a";g.fillRect(0,0,w,h);
+  if(sceneKind==="peephole"){
+    var gr=g.createLinearGradient(0,0,0,h);
+    gr.addColorStop(0,scenePhase>=3?"#020304":"#23322e");gr.addColorStop(1,"#0a1214");
+    g.fillStyle=gr;g.fillRect(0,0,w,h);
+    if(scenePhase<3){
+      g.fillStyle="rgba(90,115,105,.5)";
+      g.beginPath();g.moveTo(90,h);g.lineTo(250,150);g.lineTo(390,150);g.lineTo(550,h);g.closePath();g.fill();
+      g.fillStyle="#3c2e20";g.fillRect(120,190,74,240);g.fillRect(446,190,74,240);
+      g.fillStyle="#e8dcb4";g.font="bold 24px monospace";g.textAlign="center";
+      g.fillText("403",157,226);g.fillText("404",483,226);
+      g.fillStyle="rgba(210,238,228,.35)";g.beginPath();g.ellipse(320,560,150,26,0,0,7);g.fill();
+      var img=scenePhase>=2?SPR.xiaoman:SPR.xiaomanBack;
+      g.drawImage(img,320-105,238,210,315);
+      if(scenePhase>=2){g.fillStyle="rgba(240,236,226,.28)";
+        g.beginPath();g.ellipse(320,330,64,76,0,0,7);g.fill()}
+      g.fillStyle="rgba(205,232,224,.5)";
+      g.beginPath();g.ellipse(292,578,13,7,0,0,7);g.fill();
+      g.beginPath();g.ellipse(348,592,13,7,0,0,7);g.fill();
+    }
+    var vg=g.createRadialGradient(w/2,h/2,w*.18,w/2,h/2,w*.52);
+    vg.addColorStop(0,"rgba(0,0,0,0)");vg.addColorStop(1,"rgba(0,0,0,.92)");
+    g.fillStyle=vg;g.fillRect(0,0,w,h);
+  }else{ /* wardrobe 衣柜缝 */
+    g.fillStyle="#0d0a07";g.fillRect(0,0,w,h);
+    var slitX=w/2-46,slitW=92;
+    var gr2=g.createLinearGradient(0,0,0,h);
+    gr2.addColorStop(0,"#2c3a36");gr2.addColorStop(1,"#101816");
+    g.fillStyle=gr2;g.fillRect(slitX,0,slitW,h);
+    g.fillStyle="#4c3a28";g.fillRect(slitX+8,60,slitW-16,300);
+    g.fillStyle="rgba(210,238,228,.30)";g.beginPath();g.ellipse(w/2,560,60,20,0,0,7);g.fill();
+    if(scenePhase>=1){ /* 黄雨衣下摆扫过 */
+      g.fillStyle="#c9a816";g.beginPath();
+      g.moveTo(slitX-6,470);g.quadraticCurveTo(w/2,420,slitX+slitW+6,470);
+      g.lineTo(slitX+slitW+6,540);g.quadraticCurveTo(w/2,566,slitX-6,540);g.closePath();g.fill();
+    }
+    if(scenePhase>=2){g.drawImage(SPR.footprints,w/2-52,452,104,104)}
+    g.fillStyle="rgba(0,0,0,.88)";g.fillRect(0,0,slitX,h);g.fillRect(slitX+slitW,0,w,h);
+    g.strokeStyle="rgba(190,160,110,.35)";g.lineWidth=3;
+    g.beginPath();g.moveTo(slitX,0);g.lineTo(slitX,h);g.moveTo(slitX+slitW,0);g.lineTo(slitX+slitW,h);g.stroke();
+    if(scenePhase>=3){g.fillStyle="rgba(220,238,230,.4)";
+      g.beginPath();g.ellipse(w/2+120,300,20,28,.4,0,7);g.fill();
+      for(var i=0;i<4;i++){g.beginPath();g.ellipse(w/2+96+i*16,262-i*3,6,11,.3,0,7);g.fill()}}
+  }
+}
+
+/* ---------- 剧情动作 ---------- */
+function say(lines,done){playLines(lines,done)}
+var ACTIONS={
+ mailbox:function(){
+   if(S.stage!=="mailbox"){
+     showCard({title:"404 号信箱",from:"锁头已经锈断",
+       body:"信箱里只剩潮气，和一股淡淡的樟脑味。\n陈夏的信已经在你口袋里了。"});return;
+   }
+   showCard({title:"一封鼓胀的信",from:"陈夏的字迹 · 邮戳停在三个月前",
+     body:"哥：\n\n如果我没回来，别去四楼。\n\n档案馆的旧报表少了一个人。六个人，不是七个。可王奶奶说，那晚四楼还有个穿黄雨衣的小女孩。\n\n爸的工具箱里有一把红绳钥匙。我不知道它开哪扇门，但它一直在响。\n\n还有，如果你听见有人敲三下墙，别回答。除非你确定那是我。\n\n—— 信纸后面夹着一张被水汽泡皱的剪报：\n《永宁里 4 号楼昨夜失火，六人死亡，起火原因系老旧电线短路》\n陈国栋，男，38 岁，楼内电工，返回火场救人时遇难。",
+     buttons:[{label:"把剪报折好，塞进口袋",fn:function(){
+       give("letter");
+       say([["","大堂墙上的老式对讲机「滋啦」响了一声。",function(){sStatic(1)}],
+            ["对讲机","陈屿……",function(){sStatic(.5)}],
+            ["对讲机","上四楼……他在一楼跟着你。",function(){S.flags.zhouLobby=true;sHeartbeat()}],
+            ["陈屿","（猛地回头——楼梯口站着一个披墨绿色雨衣的老人，手里拎着一串钥匙，裤脚全是泥。）"]],
+           function(){setStage("zhou1")});
+     }}]});
+ },
+ zhouTalk:function(){
+   if(S.stage!=="zhou1"){say([["","老人已经不在了。只有楼梯口的水渍，还没干。"]]);return}
+   say([["周德海","这楼封了，谁让你进来的？"],
+        ["陈屿","我妹妹三个月前来过这里。陈夏，住 404 的。"],
+        ["周德海","（他脸上的不耐烦僵了一下）没见过。楼里早没人了。你赶紧走，回南天，老楼漏电。"],
+        ["","他转身往楼梯下走，脚步却比进来时快得多。",function(){S.flags.zhouLobby=false;sDoor()}],
+        ["陈屿","（周主任……二十年了，你还是怕这栋楼。）"]],
+       function(){setStage("fuse_find")});
+ },
+ fuseGet:function(){
+   if(S.stage==="fuse_find"){
+     give("fuse");
+     say([["","配电间的工具箱里，躺着一只被拔下来的保险丝。4F 的。"],
+          ["陈屿","（有人故意断了四楼的电。）"]],
+         function(){setStage("fuse_install")});
+   }else if(S.stage==="fuse_install")say([["","工具箱里只剩几把锈钳子。"]]);
+   else say([["","一只烧黑的工具箱，里面全是潮气。"]]);
+ },
+ fuseBox:function(){
+   if(S.stage==="fuse_install"){
+     sClunk();
+     say([["","保险丝按回原位。你推上总闸。",function(){S.power=true;save()}],
+          ["","头顶的白炽灯一盏接一盏亮起来，又灭，又亮。",function(){sStatic(.8)}],
+          ["对讲机","哥，上四楼。别碰新砌的那面墙。",function(){sStatic(.6);sSting()}],
+          ["","楼梯下方，周德海正站在半层拐角，仰着一张没有表情的脸看你。",function(){S.flags.zhouLanding=true}],
+          ["","灯闪了一下。老人不见了。",function(){S.flags.zhouLanding=false;vibrate(120)}]],
+         function(){setStage("stairs_up")});
+   }else if(S.stage==="fuse_find"){
+     say([["","电箱上贴着泛黄的标签：1F、2F、3F、4F。4F 的保险丝被人拔掉了。"],
+          ["陈屿","（先在配电间里找找，保险丝应该就在附近。）"]]);
+   }else say([["","总闸嗡嗡作响。整栋楼像在水里呼吸。"]]);
+ },
+ stairsLobby:function(){
+   if(stageIdx()<stageIdx("stairs_up")){
+     say([["","楼梯间黑得像一口井。四楼没有电，上去也什么都看不见。"]]);return;
+   }
+   fadeTo(function(){
+     teleport("floor4",2.3,7.5,0);
+     if(S.stage==="stairs_up"){setStage("to404");chapterCard("第 二 章","四楼 · 多出来的门")}
+   });
+ },
+ door404:function(){toggleDoor("floor4",18,5,function(){
+   if(S.stage==="to404"){
+     say([["","门开了，一股樟脑和湿灰的味道涌出来。家具蒙着白布。"],
+          ["陈屿","（身高刻度还停在二十年前……我十四岁，夏夏七岁。）"]],
+         function(){setStage("toolbox")});
+   }})},
+ toolbox404:function(){
+   if(S.stage==="toolbox"){
+     give("redkey");give("recorder");
+     say([["","父亲的工作台靠窗摆着。拉开工具箱——一把缠着红绳的钥匙，齿口磨得发亮。"],
+          ["","工具箱最底下，还有一只小小的录音笔。"],
+          ["陈屿","（红绳钥匙……夏夏说，它一直在响。）"]],
+         function(){setStage("recorder")});
+   }else if(S.stage==="recorder"){ACTIONS.recorder()}
+   else say([["","工具箱里只剩一截烧断的保险丝，和一本被水泡软的笔记本。"]]);
+ },
+ recorder:function(){
+   if(S.stage!=="recorder"){say([["录音笔","（滋滋……）哥，如果三天后我没联系你，别来。除非你也听见敲墙声。",function(){sStatic(.6)}]]);return}
+   say([["录音笔","哥，我现在在 404。档案馆的旧报表里，2006 年 4 月 17 日的火灾，死亡六人，名单上没有孩子。",function(){sStatic(.5)}],
+        ["录音笔","可我昨天去问了王奶奶。她说那晚她听见四楼有小孩在哭，穿黄雨衣，住在走廊尽头。"],
+        ["录音笔","我问过周德海，他说那间是管道间，早就封死了。可管道间为什么要从外面锁？"],
+        ["录音笔","哥，如果三天后我没联系你，别来。除非你也听见敲墙声。",function(){sStatic(.8)}],
+        ["","门外传来一阵极轻的声音。啪嗒。啪嗒。像湿透的塑料雨衣擦过地面。",
+          function(){noiseHit(.2,700,.1);setTimeout(function(){noiseHit(.2,620,.1)},650);sHeartbeat()}],
+        ["陈屿","（……去看猫眼。）"]],
+       function(){setStage("peephole")});
+ },
+ peephole:function(){
+   if(S.stage!=="peephole"){say([["","猫眼外是空荡荡的走廊，声控灯一闪一闪。"]]);return}
+   openScene("peephole");
+   say([["","你凑近猫眼。走廊里站着一个孩子。黄色的旧雨衣，帽子压得很低，脚上没穿鞋，脚边积着一小摊水。"],
+        ["","孩子背对着 404，一动不动地仰头看着走廊尽头。",function(){scenePhase=1;drawScene()}],
+        ["","她像是感觉到了什么，慢慢转过头来——猫眼里的脸，只有一张模糊的白。",
+          function(){scenePhase=2;drawScene();sSting();vibrate([160,60,160])}],
+        ["","灯灭了。",function(){scenePhase=3;drawScene();sHeartbeat()}],
+        ["","等你再凑过去，走廊里已经空了。只剩一串湿脚印，从 404 门前一直延伸到 403。"]],
+       function(){closeScene();S.flags.footprints403=true;setStage("to403")});
+ },
+ door403:function(){toggleDoor("floor4",12,5,function(){
+   if(S.stage==="to403"){
+     say([["","403 的门虚掩着。这是王奶奶的家——老太太去年冬天去世后，这里一直没人住。"],
+          ["","藤椅、老式台扇、一只掉了漆的铁皮饼干盒。陈设还保持着原样。"]],
+         function(){setStage("tin")});
+   }},function(){
+     if(stageIdx()<stageIdx("to403")){say([["","403 的门锁着。门缝底下，有水慢慢渗出来。"]]);return false}
+     return true;
+   })},
+ tin:function(){
+   if(S.stage!=="tin"){say([["","饼干盒空了。盒盖内侧，有一道小小的湿手印。"]]);return}
+   showCard({title:"铁皮饼干盒",from:"一张母女合照 · 一封没有寄出的信",
+     body:"照片上的女人穿着清洁工制服，怀里抱着一个穿黄雨衣的小女孩。背面写着：苏芹，小满，2005 年春。\n\n信纸已经发脆，字迹歪歪斜斜：\n\n「小芹说她命苦，男人跑了，一个人带着小满。周主任让她们住在四楼走廊尽头的储物间，不登记，不收房租，只让小满别出声。\n\n那孩子怕黑，总穿件黄雨衣。小芹上班时，周主任就从外面上锁，说免得她乱跑。\n\n我劝过小芹搬走。她说再攒一点钱。小满总问我：王奶奶，我妈妈什么时候回来？\n\n我该怎么告诉她，那扇门再也没打开过。」",
+     buttons:[{label:"把信折好",fn:function(){
+       give("photo");
+       say([["","走廊里响起了哼唱声。孩子的声音又细又轻，混着雨声，从门缝底下一点点爬进来。",
+             function(){rhymeLoop(.05)}],
+            ["童谣","落雨大，水浸街……"],
+            ["陈屿","（衣柜。快——躲进衣柜，别出声。）",function(){sHeartbeat()}]],
+           function(){setStage("hide")});
+     }}]});
+ },
+ wardrobe:function(){
+   if(S.stage!=="hide"){say([["","衣柜门上，留着一只小小的湿手印。还没干。"]]);return}
+   openScene("wardrobe");
+   say([["","你拉开衣柜门钻进去，只留一条缝。哼唱声越来越近。"],
+        ["","脚步声在 403 门口停下。啪嗒。黄雨衣的下摆从门缝下扫过。哼唱声停了。",
+          function(){scenePhase=1;drawScene();noiseHit(.25,650,.12)}],
+        ["","衣柜前的地砖上，出现了一双湿脚印。脚尖对着柜门。你咬住手背，不敢呼吸。",
+          function(){scenePhase=2;drawScene();sHeartbeat()}],
+        ["","咚。咚。咚。三下敲门声，落在衣柜门上。",
+          function(){scenePhase=3;drawScene();sKnock(3)}],
+        ["小满","哥哥。你看见我妈妈了吗？"],
+        ["","几秒钟后，湿脚印转身离开。哼唱声重新响起，渐渐远了。",
+          function(){stopRhyme();scenePhase=0;drawScene()}],
+        ["","你从衣柜里出来，后背的衣服已经湿透。柜门上留着一只小小的湿手印。"]],
+       function(){closeScene();S.flags.cabinetFallen=true;S.flags.storageRevealed=true;
+         setStage("corridor_end");
+         say([["","走廊尽头传来一声闷响——有什么东西倒下了。",function(){sClunk();vibrate(90)}]])});
+ },
+ storageDoor:function(){
+   var st=S.stage;
+   if(st==="corridor_end"){
+     say([["","原本立在尽头墙边的红色消防柜歪倒在地上，露出后面一大片颜色较新的水泥墙面。"],
+          ["","墙面鼓起一道门形的裂缝，水从缝里不断渗出来。裂缝后面嵌着一扇很矮的木门，门上用褪色的白漆写着一个字——储。"]],
+         function(){setStage("try_door")});
+   }else if(st==="try_door"){
+     say([["","你掏出红绳钥匙。钥匙插进锁孔，严丝合缝。"],
+          ["陈夏","哥……别一个人开门。",function(){sStatic(.4);sHeartbeat()}],
+          ["","门板被从里面轻轻拍了一下。"],
+          ["陈夏","先去看配电间。那一层……不是给活人看的。"]],
+         function(){setStage("half_switch")});
+   }else if(st==="half_switch"||st==="memory"){
+     say([["陈夏","先去看配电间。那一层……不是给活人看的。",function(){sStatic(.4)}]]);
+   }else if(st==="duty_items"||st==="final_door"||st==="storage"){
+     say([["","矮门前，白炽灯亮着。门后传来三下敲击，很轻，像是在确认你还在。",
+           function(){sKnock(3)}],
+          ["小满","哥哥。"],
+          ["","你拧动红绳钥匙。锁芯发出干涩的响声，门开了。",function(){sDoor()}]],
+         function(){
+           teleport("storage",3.5,4.3,-Math.PI/2);
+           setStage("storage");chapterCard("第 四 章","储物间 · 小满");
+           var snap=JSON.parse(JSON.stringify(S));snap.choiceSnap=null;S.choiceSnap=snap;save();
+           say([["","储物间只有半人高。角落里一张铁架小床、一只锈掉的饼干盒、一个印着卡通图案的旧书包。"],
+                ["","一个穿黄雨衣的小女孩坐在床沿，背对着你。在她身后，陈夏靠墙蜷着，手腕上系着一截褪色的红绳，胸口随着呼吸起伏。"],
+                ["小满","你是来带她走的吗？"]]);
+         });
+   }else{
+     say([["","走廊尽头立着一只红色消防柜。柜子后面的墙，颜色比别处新。"]]);
+   }
+ },
+ stairsFloor4:function(){
+   var st=S.stage;
+   if(st==="half_switch"){
+     fadeTo(function(){teleport("half",4.5,4.1,-Math.PI/2);
+       chapterCard("第 三 章","楼梯间 · 那一夜")});
+   }else if(st==="duty_items"||st==="final_door"){
+     fadeTo(function(){teleport("duty",5.5,5.2,-Math.PI/2)});
+   }else if(st==="storage"){
+     say([["","矮门在身后。先面对她。"]]);
+   }else{
+     say([["","楼梯间往下是二楼和一楼。现在还不能走——夏夏在四楼。"]]);
+   }
+ },
+ halfSwitch:function(){
+   if(S.stage!=="half_switch"){
+     say([["","一排老式闸刀。最边上贴着手写标签：4F 储。"]]);return;
+   }
+   say([["","半层的配电间，门没锁，里面全是潮湿的灰尘。墙上有一排老式闸刀，最边上贴着一张手写标签：4F 储。"],
+        ["","你的手指按上去时，整栋楼安静了。雨声停了，电流的杂音也消失了。",function(){stopRhyme()}],
+        ["","你推下闸刀。灯光瞬间变成暗红色。",function(){
+            sClunk();S.flags.memory=true;S.flags.memCast=0;
+            teleport("floor4",2.4,7.5,0);setStage("memory");vibrate(160)}],
+        ["苏芹","小满——！",function(){S.flags.memCast=1;sSting()}],
+        ["","楼道不再是 2026 年的样子。404 的门敞着，浓烟正从里面往外翻。十四岁的你蹲在门边，怀里死死攥着一把缠红绳的钥匙。"],
+        ["陈国栋","带小屿下去！",function(){S.flags.memCast=2}],
+        ["陈国栋","（他看见少年手里的钥匙，压低声音）里面是不是有人？"],
+        ["","少年点头，眼泪和鼻涕糊了一脸。父亲看了一眼走廊尽头，把他往楼梯口推。"],
+        ["陈国栋","去楼下找消防员。爸爸去开门。"],
+        ["少年陈屿","你等着！我去找人！",function(){sKnock(3)}],
+        ["","门里传来微弱的敲击声。三下。然后他跑了。",function(){S.flags.memCast=4}],
+        ["周德海","那间是管道间，里面没人！钥匙早丢了！先救 404！"],
+        ["","苏芹从楼下疯了一样冲上来，清洁工制服，一只鞋跑掉了，手里攥着一个铜挂坠。她推开周德海，往四楼冲，嘴里一直喊着小满。",
+          function(){S.flags.memCast=5;sRhyme(.03,true)}],
+        ["","二楼的烟太浓了。横梁塌下去之前，她只差半层楼。你想伸手拉她，手指穿过了二十年前的烟。"],
+        ["","走廊尽头，矮门旁边，站着一个穿黄雨衣的小女孩。她仰着脸看你，没有哭，也没有指责。",
+          function(){S.flags.memCast=6;sHeartbeat()}],
+        ["小满","哥哥，你说去找人。你没有回来。"],
+        ["","灯灭了。",function(){vibrate([200,80,200])}]],
+       function(){
+         fadeTo(function(){
+           S.flags.memory=false;S.flags.memCast=0;S.flags.zhouDuty=true;
+           teleport("duty",3.2,4.4,0);setStage("duty_talk");
+           say([["","你醒来的时候，躺在 2 楼值班室的旧折叠床上。"],
+                ["","周德海坐在门口，脚边是一只铁皮垃圾桶，几页发黄的账本正在火里卷曲。"],
+                ["周德海","你看见她了？"],
+                ["陈屿","那间储物间里，到底有什么？"],
+                ["周德海","苏芹交不起房租，我让她们住那儿。我锁门，是怕小满乱跑，被街道查出来，我这差事就没了。火不是我放的！"],
+                ["周德海","我回去拿钥匙了……可烟太大，我以为她活不了。消防员问我里面有没有人，我说没有。就一句话。后来墙一砌，谁都不知道。"],
+                ["陈屿","你拿了我爸的命填这句话。"],
+                ["","值班室外传来湿雨衣拖过地面的声音。啪嗒。啪嗒。哼唱声由远及近。",
+                  function(){rhymeLoop(.055);sHeartbeat()}],
+                ["童谣","落雨大，水浸街……"],
+                ["","周德海脸色刷白，猛地站起来，撞翻了垃圾桶。他看也没看你一眼，拉开后门逃进了雨里。",
+                  function(){S.flags.zhouDuty=false;sClunk();setTimeout(stopRhyme,2600)}],
+                ["","几页没有烧完的账本散在地上。地上还有一枚被踩裂的铜挂坠。"]],
+               function(){setStage("duty_items")});
+         });
+       });
+ },
+ halfExit:function(){fadeTo(function(){teleport("floor4",2.3,7.5,0)})},
+ dutyExit:function(){
+   if(S.stage==="duty_talk"){say([["","先问清楚。"]]);return}
+   fadeTo(function(){teleport("floor4",2.3,7.5,0);refreshHUD()});
+ },
+ ledger:function(){
+   if(S.inv.ledger)return;
+   give("ledger");
+   say([["","账本残页：「苏芹，2005.3—2006.4，房租已清。四楼储物间，消防检查前清空。」"]],
+       checkDutyItems);
+ },
+ pendant:function(){
+   if(S.inv.pendant)return;
+   give("pendant");
+   say([["","铜挂坠被踩裂了。打开，里面是一张很小的合照：苏芹抱着五岁的小满，两个人都在笑。"]],
+       checkDutyItems);
+ },
+ storageExit:function(){
+   fadeTo(function(){teleport("floor4",19.6,7.5,Math.PI);
+     if(S.stage==="storage")setStage(S.inv.ledger&&S.inv.pendant?"final_door":"duty_items");
+     refreshHUD()});
+ },
+ xiaoman:function(){
+   if(S.stage!=="storage"){say([["小满","哥哥。"]]);return}
+   var miss=[];
+   if(!S.inv.pendant)miss.push("铜挂坠");
+   if(!S.inv.ledger)miss.push("账本残页");
+   S.flags.xiaomanTurned=true;
+   showCard({title:"小满",from:"兜帽下是一张六七岁孩子的脸，干净得像从来没被火燎过",
+     body:"「你是来带她走的吗？」\n\n陈夏靠墙蜷在她身后，脸色苍白，胸口随着呼吸起伏。",
+     buttons:[
+       {label:"叫出她的名字，出示铜挂坠",
+        hint:miss.length?("还缺："+miss.join("、")+"——可以先退出储物间，下楼回值班室拿"):"「苏小满。你姓苏。你妈妈叫苏芹。」",
+        disabled:miss.length>0,fn:chooseTrue},
+       {label:"什么都不说，直接拉走陈夏",danger:true,
+        hint:"把她拽出这扇门，立刻走",fn:chooseBad},
+       {label:"再想想",hint:"先退开，或者回去把东西拿齐"}
+     ]});
+ },
+ chenxia:function(){
+   say([["","陈夏靠墙蜷着，手腕上系着一截褪色的红绳。她的呼吸很轻，但还在。"],
+        ["小满","她陪了我很久了。"]]);
+ },
+ flavor:function(text){return function(){say([["",text]])}}
+};
+function checkDutyItems(){
+  if(S.inv.ledger&&S.inv.pendant&&S.stage==="duty_items"){
+    setStage("final_door");
+    say([["陈屿","（账本、挂坠、红绳钥匙。这次，我带齐了。回四楼。）"]]);
+  }else refreshHUD();
+}
+function toggleDoor(map,x,y,onOpen,canOpen){
+  var key=map+":"+x+","+y;
+  if(S.doors[key]){S.doors[key]=false;sDoor();save();return}
+  if(canOpen&&!canOpen())return;
+  S.doors[key]=true;sDoor();save();
+  if(onOpen)onOpen();
+}
+function chooseTrue(){
+  say([["陈屿","你叫什么名字？"],
+       ["小满","妈妈叫我小满。"],
+       ["陈屿","苏小满。你姓苏。你妈妈叫苏芹。"],
+       ["小满","（她的手指蜷了一下）你认识我妈妈？"],
+       ["陈屿","她回来了。那天她回来找你了。她在二楼楼梯口一直喊你的名字。烟太大，她没能走到四楼。"],
+       ["","你从口袋里拿出那枚铜挂坠，打开，露出里面发黄的照片。小满伸出一只湿冷的小手，指尖碰到照片上女人的脸。"],
+       ["小满","她不是不要我？"],
+       ["陈屿","她从来没有不要你。她只是没能走到。你等了她二十年，她也找了你二十年。她说，门没有锁。"],
+       ["","储物间里忽然起了一阵很轻的风。门口的黑暗里，多了一个女人的轮廓。清洁工制服，一只脚光着。",
+         function(){S.flags.suqinHere=true;sRhyme(.04,true)}],
+       ["苏芹","小满，妈妈回来晚了。"],
+       ["","小满跳下床，扑进女人怀里，哭得像一个终于被接走的孩子。"],
+       ["小满","妈妈，里面好黑。"],
+       ["苏芹","不怕了，妈妈带你回家。"],
+       ["小满","（她回过头，看了你一眼）哥哥，这次你没有跑。",
+         function(){S.flags.dawn=true;S.flags.xiaomanGone=true;S.flags.suqinHere=false;vibrate(80)}],
+       ["","女人抱起小满，走进门外渐亮的天光里。黄雨衣落在地上，湿漉漉地摊开，像一个终于卸下的壳。"],
+       ["陈屿","夏夏！"],
+       ["陈夏","（她咳了一声，睁开眼睛）哥……你怎么才来。"]],
+      function(){ending(true)});
+}
+function chooseBad(){
+  say([["","你一把拽起陈夏，往外跑。"],
+       ["小满","你也要把她带走吗？那谁陪我？",function(){sHeartbeat()}],
+       ["","你跨出门槛的瞬间，怀里的人忽然轻了。你低头，只抱着一件湿透的黄雨衣。",
+         function(){S.flags.xiaomanGone=true;vibrate([180,60,240])}],
+       ["","真正的陈夏还坐在储物间里，抬起脸，对你露出一个陌生的笑。"],
+       ["陈夏","哥，你终于来了。",function(){sSting()}],
+       ["","矮门在身后合上。",function(){sClunk()}]],
+      function(){fadeTo(function(){ending(false)})});
+}
+function ending(isTrue){
+  S.stage="ended";
+  if(isTrue)S.endings.true=true;else S.endings.bad=true;
+  save();refreshHomeMarks();
+  var mins=Math.max(1,Math.round(S.playSec/60));
+  if(isTrue){
+    showCard({title:"真结局 · 天亮",from:"雨在凌晨四点停了 · 本局约 "+mins+" 分钟",
+      body:"你背着陈夏走出永宁里 4 号楼时，楼下已经停了两辆警车。周德海坐在花坛边上，浑身湿透，手腕上戴着铐，没有跑。\n\n账本、录音、陈夏留下的档案笔记，还有储物间里那具小小的遗骨，把 2006 年 4 月 17 日的死亡名单从六个人改成了七个。\n\n陈国栋没有白死。苏芹没有白跑那半层楼梯。苏小满不再只是墙里没人知道的三下敲击声。\n\n拆迁那天，你把一把缠红绳的钥匙放进证物袋，旁边放了一盒刚买的木棉花糕。\n\n风从空掉的门洞里穿过去。二十年来第一次，你觉得那风是干的。",
+      extra:'<div class="memorial">纪念墙<br>陈国栋 · ……<br><b>苏小满，七岁</b></div>',
+      buttons:endingButtons()});
+  }else{
+    showCard({title:"坏结局 · 别替她开门",from:"本局约 "+mins+" 分钟",
+      body:"第二天清晨，拆迁队在 404 找到你时，你坐在父亲的工作台前，手里攥着红绳钥匙，一句话也说不出来。\n\n陈夏仍然失踪。\n\n一年后的回南天，你桌上的旧手机在 23:47 亮起。\n\n来电显示：陈屿（旧号）。\n\n你接起来，听见自己的声音从听筒里说：\n\n「四楼停电了……你带手电来。」",
+      buttons:endingButtons()});
+  }
+}
+function endingButtons(){
+  return [
+    {label:"读档到选择前",hint:"回到储物间，换一个选择",fn:function(){
+      if(S.choiceSnap){var ends=S.endings;S=JSON.parse(JSON.stringify(S.choiceSnap));
+        S.endings=ends;S.flags.dawn=false;S.flags.xiaomanGone=false;S.flags.suqinHere=false;
+        save();enterGame();refreshHUD();
+        say([["小满","你是来带她走的吗？"]]);}}},
+    {label:"重新开始",fn:function(){confirmNew()}},
+    {label:"回首页",fn:function(){goHome()}}
+  ];
+}
+
+/* ---------- 交互点 ---------- */
+function interactables(){
+  var list=[],st=S.stage;
+  function add(id,x,y,label,fn){list.push({id:id,x:x,y:y,label:label,fn:fn})}
+  if(S.map==="lobby"){
+    add("mailbox",3.4,1.7,st==="mailbox"?"查看 404 号信箱":"404 号信箱",ACTIONS.mailbox);
+    add("intercom",6.2,1.7,"老式对讲机",ACTIONS.flavor("对讲机里只有电流声。滋啦——像很深的水底，有人在呼吸。"));
+    add("calendar",12.6,1.7,"挂历",ACTIONS.flavor("挂历停在三个月前。红笔圈出的日期旁边写着：永宁里 4 号楼，拆前最后一次。"));
+    add("stairsLobby",1.7,6.5,"上楼",ACTIONS.stairsLobby);
+    if(S.flags.zhouLobby)add("zhou",2.6,5.2,"和周德海说话",ACTIONS.zhouTalk);
+    add("elecDoor",9.5,4.5,"配电间门",function(){toggleDoor("lobby",9,4)});
+    add("fuseGet",11.2,8.3,st==="fuse_find"?"翻工具箱找保险丝":"工具箱",ACTIONS.fuseGet);
+    add("fuseBox",15.6,4.0,st==="fuse_install"?"装回保险丝，推上总闸":"电箱",ACTIONS.fuseBox);
+    add("entrance",8.5,10.8,"大门",ACTIONS.flavor("铁门虚掩着，警戒线在雨里晃。通知上写着：七日后拆除。你不能走。"));
+  }else if(S.map==="floor4"){
+    add("stairsFloor4",1.7,7.5,st==="half_switch"?"下楼去三楼半配电间":"楼梯间",ACTIONS.stairsFloor4);
+    add("door401",3.5,5.5,"401",ACTIONS.flavor("401 的门锁死了。门牌上全是水珠，像在出汗。"));
+    add("door402",8.5,5.5,"402",ACTIONS.flavor("402 里没有任何声音。只有墙纸鼓起的边缘，一滴水滑下来。"));
+    add("door403",12.5,5.5,"403 的门",ACTIONS.door403);
+    add("door404",18.5,5.5,"404 的门",ACTIONS.door404);
+    if(st==="peephole")add("peephole",18.5,4.9,"看猫眼",ACTIONS.peephole);
+    add("toolbox404",18.6,2.3,st==="toolbox"?"打开父亲的工具箱":st==="recorder"?"播放录音笔":"工作台",ACTIONS.toolbox404);
+    add("height",17.6,2.6,"身高刻度",ACTIONS.flavor("墙上的刻度：陈屿，十四岁；陈夏，七岁。旁边有一道更新的划痕，像是三个月前刚刻的。"));
+    add("tin",11.6,3.4,st==="tin"?"打开铁皮饼干盒":"饼干盒",ACTIONS.tin);
+    add("wardrobe",13.55,4.1,st==="hide"?"躲进衣柜":"衣柜",ACTIONS.wardrobe);
+    add("chair",11.6,2.0,"藤椅",ACTIONS.flavor("王奶奶的藤椅。扶手被磨得发亮，她生前总坐在这里，听楼道里的动静。"));
+    add("storageDoor",20.5,7.5,
+      st==="corridor_end"?"查看走廊尽头":st==="try_door"?"用红绳钥匙试矮门":
+      (st==="duty_items"||st==="final_door"||st==="storage")?"用红绳钥匙开矮门":"消防柜",
+      ACTIONS.storageDoor);
+  }else if(S.map==="half"){
+    add("halfSwitch",5.5,1.7,st==="half_switch"?"推下「4F 储」闸刀":"闸刀",ACTIONS.halfSwitch);
+    add("halfExit",4.5,5.0,"回四楼",ACTIONS.halfExit);
+  }else if(S.map==="duty"){
+    if(!S.inv.ledger&&stageIdx()>=stageIdx("duty_items"))
+      add("ledger",6.1,4.6,"捡起账本残页",ACTIONS.ledger);
+    if(!S.inv.pendant&&stageIdx()>=stageIdx("duty_items"))
+      add("pendant",7.3,5.1,"捡起铜挂坠",ACTIONS.pendant);
+    add("bin",6.6,3.4,"铁皮垃圾桶",ACTIONS.flavor("账本的灰还在冒烟。周德海烧了二十年的证据，烧到一半，听见了童谣。"));
+    add("bed",2.4,2.2,"折叠床",ACTIONS.flavor("旧折叠床。你刚才躺在这里，像被这栋楼吐出来一样。"));
+    add("dutyExit",5.5,6.0,"离开值班室，回四楼",ACTIONS.dutyExit);
+  }else if(S.map==="storage"){
+    add("xiaoman",4.4,3.0,"和她说话",ACTIONS.xiaoman);
+    add("chenxia",6.1,3.4,"陈夏",ACTIONS.chenxia);
+    add("sbed",2.0,1.9,"铁架小床",ACTIONS.flavor("一张铁架小床，被子叠得很整齐。床头贴着一张褪色的贴纸，早就看不清图案了。"));
+    add("backpack",6.3,1.8,"旧书包",ACTIONS.flavor("印着卡通图案的旧书包。她背着它，等一个不会再打开的门。"));
+    add("storageExit",3.5,5.0,"退出储物间",ACTIONS.storageExit);
+  }
+  return list;
+}
+var currentInteract=null;
+function updatePrompt(){
+  var p=$("prompt");
+  if(!playing||linesBusy()){p.classList.add("hidden");currentInteract=null;return}
+  var best=null,bestScore=1e9;
+  interactables().forEach(function(it){
+    var dx=it.x-S.px,dy=it.y-S.py,d=Math.hypot(dx,dy);
+    if(d>1.75)return;
+    var rel=Math.atan2(dy,dx)-S.ang;
+    while(rel>Math.PI)rel-=Math.PI*2;while(rel<-Math.PI)rel+=Math.PI*2;
+    if(Math.abs(rel)>1.15&&d>.85)return;
+    var score=d+Math.abs(rel)*.5;
+    if(score<bestScore){bestScore=score;best=it}
+  });
+  currentInteract=best;
+  if(best){p.textContent=best.label+"　[E]";p.classList.remove("hidden");
+    $("actBtn").textContent="交互";}
+  else p.classList.add("hidden");
+}
+function doInteract(){
+  audioInit();
+  if(subQueue){advanceLine();return}
+  if(cardOpen||sceneOpen||!playing)return;
+  if(currentInteract)currentInteract.fn();
+}
+
+/* ---------- 输入 ---------- */
+var keys={},joyVec={x:0,y:0},stepAlt=false,stepAcc=0;
+window.addEventListener("keydown",function(e){
+  keys[e.key.toLowerCase()]=true;
+  if(e.key===" "||e.key==="Enter"){if(subQueue){e.preventDefault();advanceLine()}}
+  if(e.key.toLowerCase()==="e")doInteract();
+  if(e.key.toLowerCase()==="f")toggleFlash();
+  if(e.key==="Escape"&&playing&&!cardOpen)openPause();
+});
+window.addEventListener("keyup",function(e){keys[e.key.toLowerCase()]=false});
+function toggleFlash(){if(!playing)return;S.flashOn=!S.flashOn;
+  tone(S.flashOn?1400:900,.05,"square",.03);toast(S.flashOn?"手电亮了":"手电关了");save()}
+/* 鼠标/触摸拖动转视角（右半屏） */
+var dragId=null,dragX=0,dragY=0,dragMoved=0;
+cv.addEventListener("pointerdown",function(e){
+  audioInit();
+  if(e.clientX<window.innerWidth*.38&&e.pointerType==="touch")return;
+  dragId=e.pointerId;dragX=e.clientX;dragY=e.clientY;dragMoved=0;
+});
+window.addEventListener("pointermove",function(e){
+  if(e.pointerId!==dragId||!playing)return;
+  var dx=e.clientX-dragX;dragX=e.clientX;dragMoved+=Math.abs(dx);
+  if(!linesBusy())S.ang+=dx*.0052;
+});
+window.addEventListener("pointerup",function(e){if(e.pointerId===dragId)dragId=null});
+/* 虚拟摇杆 */
+var joyId=null;
+var joyEl=$("joy"),knob=$("joyKnob");
+function joySet(dx,dy){
+  var m=Math.hypot(dx,dy),max=42;
+  if(m>max){dx=dx/m*max;dy=dy/m*max}
+  knob.style.transform="translate("+dx+"px,"+dy+"px)";
+  joyVec.x=dx/max;joyVec.y=dy/max;
+}
+joyEl.addEventListener("pointerdown",function(e){audioInit();joyId=e.pointerId;
+  joyEl.setPointerCapture(e.pointerId);joyMove(e);e.preventDefault()});
+joyEl.addEventListener("pointermove",function(e){if(e.pointerId===joyId)joyMove(e)});
+function joyMove(e){var r=joyEl.getBoundingClientRect();
+  joySet(e.clientX-(r.left+r.width/2),e.clientY-(r.top+r.height/2))}
+function joyEnd(e){if(e.pointerId===joyId){joyId=null;joyVec.x=0;joyVec.y=0;
+  knob.style.transform="translate(0,0)"}}
+joyEl.addEventListener("pointerup",joyEnd);
+joyEl.addEventListener("pointercancel",joyEnd);
+$("actBtn").addEventListener("click",function(e){e.stopPropagation();doInteract()});
+$("lightBtn").addEventListener("click",function(e){e.stopPropagation();audioInit();toggleFlash()});
+$("pauseBtn").addEventListener("click",function(e){e.stopPropagation();audioInit();openPause()});
+
+/* ---------- 主循环 ---------- */
+var lastT=0,saveAcc=0;
+function loop(now){
+  requestAnimationFrame(loop);
+  var dt=Math.min(.05,(now-lastT)/1000||.016);lastT=now;
+  if(shakeT>0)shakeT-=dt;
+  if(playing&&!$("home").offsetParent){
+    S.playSec+=dt;saveAcc+=dt;
+    if(saveAcc>4){saveAcc=0;save()}
+    var locked=linesBusy()||S.flags.memory;
+    var mx=0,my=0;
+    if(!locked){
+      var fwd=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0)-joyVec.y;
+      var str=(keys.d?1:0)-(keys.a?1:0)+joyVec.x;
+      if(keys.arrowleft)S.ang-=1.9*dt;
+      if(keys.arrowright)S.ang+=1.9*dt;
+      var sp=2.25;
+      mx=(Math.cos(S.ang)*fwd-Math.sin(S.ang)*str)*sp*dt;
+      my=(Math.sin(S.ang)*fwd+Math.cos(S.ang)*str)*sp*dt;
+      var mag=Math.hypot(fwd,str);
+      if(mag>.12){bobT+=dt*7;stepAcc+=dt*mag;
+        if(stepAcc>.4){stepAcc=0;stepAlt=!stepAlt;sStep(stepAlt)}}
+    }
+    if(mx||my){
+      if(canStand(S.px+mx,S.py))S.px+=mx;
+      if(canStand(S.px,S.py+my))S.py+=my;
+    }
+    render(now);
+    updatePrompt();
+  }
+}
+
+/* ---------- 首页 / 暂停 / 流程 ---------- */
+function refreshHomeMarks(){
+  var sv=loadSave(),ends=(sv&&sv.endings)||S.endings||{};
+  $("markTrue").className=ends.true?"got":"";
+  $("markBad").className=ends.bad?"got bad":"";
+  $("continueBtn").disabled=!(sv&&sv.started&&sv.stage!=="ended");
+  if(sv&&sv.started&&sv.stage!=="ended")
+    $("continueBtn").textContent="继续游戏 · "+((OBJECTIVES[sv.stage]||[""])[0]||"");
+}
+function goHome(){
+  playing=false;stopRhyme();closeCard();closeScene();
+  $("subtitle").classList.add("hidden");subQueue=null;
+  $("hud").classList.add("hidden");$("home").classList.remove("hidden");
+  refreshHomeMarks();
+}
+function enterGame(){
+  $("home").classList.add("hidden");$("phoneOv").classList.add("hidden");
+  $("hud").classList.remove("hidden");playing=true;resize();refreshHUD();
+}
+function startPrologue(){
+  $("home").classList.add("hidden");$("hud").classList.remove("hidden");
+  playing=true;resize();refreshHUD();
+  $("phoneOv").classList.remove("hidden");
+  chapterCard("序 章","23:47 的来电");
+  setTimeout(function(){sPhoneBuzz()},600);
+}
+$("answerBtn").addEventListener("click",function(){
+  audioInit();$("phoneOv").classList.add("hidden");
+  say([["","临江市的四月，连天花板都在出汗。除湿机低沉地嗡鸣，墙上挂历停在三个月前。"],
+       ["","妹妹陈夏失踪三个月。报警、寻人启事、工地和档案馆之间来回跑，得到的只有一句「暂无线索」。"],
+       ["","听筒里没有呼吸声，只有雨点打在铁皮雨棚上的声音。过了很久，传来一个很轻的女声。"],
+       ["陈夏？","哥，四楼停电了……你带手电来。"],
+       ["陈屿","夏夏？你在哪儿？"],
+       ["","对面安静了一瞬。接着，墙里传来三下闷响。咚。咚。咚。",
+         function(){sKnock(3);shakeT=.5}],
+       ["陈夏？","别走新砌的那面墙。门后面……有人在等。",function(){sStatic(.7)}],
+       ["","电话断了。你带上父亲留下的旧手电，出了门。"]],
+      function(){
+        fadeTo(function(){
+          teleport("lobby",6.2,10.1,-Math.PI/2+0.12);
+          setStage("mailbox");
+          chapterCard("第 一 章","一楼 · 水从墙里出来");
+          say([["","永宁里 4 号楼立在雨里，像一栋泡发了的老楼。外墙的黄色「拆」字被水汽泡得发黑。"],
+               ["","大堂的墙面上全是水珠，顺着裂缝往下淌，像整栋楼在流汗。昏暗中，一排铁皮信箱泛着暗绿色的光。"]]);
+        });
+      });
+});
+function confirmNew(){
+  var sv=loadSave();
+  if(sv&&sv.started&&sv.stage!=="prologue"&&sv.stage!=="ended"){
+    showCard({title:"开始新游戏？",from:"当前进度将被覆盖",
+      body:"你已经走到「"+((OBJECTIVES[sv.stage]||[""])[0])+"」。开始新游戏会覆盖这份存档（结局收集记录会保留）。",
+      buttons:[{label:"覆盖，重新开始",danger:true,fn:function(){newGame()}},
+               {label:"取消，继续现在的进度"}]});
+  }else newGame();
+}
+function newGame(){
+  var keep=loadSave()||S;
+  S=freshState(keep);save();closeCard();stopRhyme();
+  startPrologue();
+}
+$("newBtn").addEventListener("click",function(){audioInit();confirmNew()});
+$("continueBtn").addEventListener("click",function(){
+  audioInit();
+  var sv=loadSave();if(!sv)return;S=sv;
+  if(S.stage==="prologue"){startPrologue();return}
+  if(S.stage==="memory"||S.flags.memory){
+    S.flags.memory=false;S.flags.memCast=0;S.stage="half_switch";
+    S.map="half";S.px=4.5;S.py=4.1;S.ang=-Math.PI/2;save();
+  }
+  enterGame();
+  toast(MAPS[S.map].name);
+});
+$("howBtn").addEventListener("click",function(){
+  showCard({title:"操作说明",from:"无战斗 · 探索与倾听",
+    body:"手机：左下虚拟摇杆移动，右半屏拖动转视角，右下按钮交互，「手电」开关手电。\n\n电脑：WASD 移动，鼠标拖动或方向键转头，E 交互，F 手电，空格推进字幕，Esc 暂停。\n\n跟着左上角的目标走。关键物品没拿齐时，储物间的选择会告诉你缺什么——可以回头去拿，真结局和坏结局都可达。\n\n进度自动存档在本机浏览器。建议戴耳机：敲墙声、童谣和对讲机，都藏在声音里。",
+    buttons:[{label:"知道了"}]});
+});
+function openPause(){
+  if(!playing||cardOpen)return;
+  var inv=Object.keys(ITEMS).filter(function(k){return S.inv[k]})
+    .map(function(k){return "<b>"+ITEMS[k]+"</b>"}).join("　·　")||"（空）";
+  showCard({title:"暂停",from:MAPS[S.map].name,
+    body:"当前目标："+objectiveText()+"\n\n物品：\n",
+    extra:'<div class="invList">'+inv+'</div>'+
+      '<div class="pauseRow"><span>声音</span><button id="tgSound">'+(S.sound?"开":"关")+'</button></div>'+
+      '<div class="pauseRow"><span>震动</span><button id="tgVib">'+(S.vib?"开":"关")+'</button></div>',
+    buttons:[
+      {label:"继续游戏"},
+      {label:"回首页",hint:"进度已自动存档",fn:function(){save();goHome()}}
+    ]});
+  var ts=$("tgSound"),tv=$("tgVib");
+  if(ts)ts.addEventListener("click",function(){S.sound=!S.sound;
+    ts.textContent=S.sound?"开":"关";if(master)master.gain.value=S.sound?.9:0;save()});
+  if(tv)tv.addEventListener("click",function(){S.vib=!S.vib;
+    tv.textContent=S.vib?"开":"关";if(S.vib)vibrate(60);save()});
+}
+/* 首页雨滴 */
+(function(){var box=$("drips");for(var i=0;i<22;i++){var d=document.createElement("i");
+  d.style.left=(Math.random()*100)+"%";d.style.animationDelay=(Math.random()*7)+"s";
+  d.style.animationDuration=(5+Math.random()*5)+"s";box.appendChild(d)}})();
+
+buildTextures();buildSprites();resize();refreshHomeMarks();refreshHUD();
+requestAnimationFrame(loop);
+/* 逻辑测试钩子（不影响游玩） */
+window.HN={get S(){return S},set S(v){S=v},ACTIONS:ACTIONS,
+  interactables:interactables,advance:advanceLine,closeCard:closeCard,
+  chooseTrue:chooseTrue,chooseBad:chooseBad,save:save,
+  flush:function(){var guard=0;while(subQueue&&guard++<200)advanceLine()}};
+</script>
+</body>
+</html>
