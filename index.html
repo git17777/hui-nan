@@ -107,13 +107,19 @@
   /* ---------- 覆盖层 ---------- */
   .overlay{position:absolute;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;
     padding:20px;background:rgba(3,6,7,.72);backdrop-filter:blur(3px)}
+  /* 卡片必须压过首页(z40)：操作说明/新游戏确认都是在首页打开的，
+     层级不够会被首页盖住，按钮点不到，看起来像卡死 */
+  #cardOv{z-index:50}
   .card{width:min(560px,94vw);max-height:88dvh;overflow-y:auto;background:linear-gradient(180deg,#14201e,#0c1514);
     border:1px solid rgba(165,205,190,.38);border-radius:16px;padding:26px 26px 22px;
     box-shadow:0 24px 60px rgba(0,0,0,.75)}
   .card h2{margin:0 0 4px;font-family:"Songti SC","STSong",serif;font-size:23px;letter-spacing:.14em;color:#f0f5f1;font-weight:600}
   .card .from{font-size:12px;color:#9fc4b4;letter-spacing:.2em;margin-bottom:16px}
   .card .body{font-size:15.5px;line-height:2;color:#dce9df;white-space:pre-wrap}
-  .cardBtns{display:flex;flex-direction:column;gap:10px;margin-top:22px}
+  /* 按钮吸底：长卡片（操作说明）不用滚到底就能关 */
+  .cardBtns{display:flex;flex-direction:column;gap:10px;margin-top:22px;
+    position:sticky;bottom:0;padding:12px 0 4px;
+    background:linear-gradient(180deg,rgba(12,21,20,0),#0c1514 34%)}
   .cardBtns button{min-height:50px;border-radius:10px;font-size:15px;letter-spacing:.18em;
     border:1px solid rgba(165,205,190,.45);background:rgba(24,42,40,.85);color:#ecf3ee;padding:10px 14px;line-height:1.5}
   .cardBtns button:active,.cardBtns button:hover{background:rgba(42,68,62,.95)}
@@ -6911,8 +6917,8 @@ function applyQuality(q,silent){
   if(!silent)save();
 }
 
-/* ---------- 第一人称手部 viewmodel（独立场景叠加渲染） ----------
-   右手握父亲的旧手电：手指逐节弯曲绕筒身、拇指搭开关、袖口从右下伸入。
+/* ---------- 第一人称手电 viewmodel（独立场景叠加渲染） ----------
+   只露父亲的旧金属手电本体（无手）：右下角前半段，朝向画面中心偏下。
    独立场景 + 清深度后叠加，不穿墙、不被场景遮挡；低画质保留模型只关阴影。 */
 var vmScene=null,vmCamera=null,vmRoot=null,vmGrip=null,vmThumb=null,vmSwitch=null;
 var vmLensMat=null,vmBulbMat=null,vmGlow=null,vmSpill=null,vmKey=null,vmHemi=null,vmRim=null;
@@ -6971,32 +6977,6 @@ function buildViewmodel(){
   var fill=new THREE.PointLight(0xd8e4da,.32,2.4,1.6);
   fill.position.set(-.25,-.1,.55);vmScene.add(fill);
 
-  /* 皮肤：程序化纹理（毛孔/细纹/血色斑/淡青筋），带高光与绒面感 */
-  var skinTex=vmCanvasTex(256,256,function(g,w,h){
-    var gr=g.createLinearGradient(0,0,w,h);
-    gr.addColorStop(0,"#c99a7a");gr.addColorStop(.55,"#bd8c6c");gr.addColorStop(1,"#a97a5c");
-    g.fillStyle=gr;g.fillRect(0,0,w,h);
-    var R=rnd(41);
-    for(var i=0;i<46;i++){var x=R()*w,y=R()*h,r=12+R()*46;
-      var rg=g.createRadialGradient(x,y,0,x,y,r);
-      rg.addColorStop(0,R()>.5?"rgba(168,96,72,.16)":"rgba(226,178,142,.15)");
-      rg.addColorStop(1,"rgba(0,0,0,0)");g.fillStyle=rg;
-      g.beginPath();g.arc(x,y,r,0,7);g.fill();}
-    for(var j=0;j<2600;j++){g.fillStyle="rgba("+(R()>.5?"90,55,38":"232,190,152")+","+(.05+R()*.13)+")";
-      g.beginPath();g.arc(R()*w,R()*h,.5+R()*1.1,0,7);g.fill();}
-    g.lineWidth=1;
-    for(var k=0;k<90;k++){var lx=R()*w,ly=R()*h,a=R()*6.28,l=6+R()*22;
-      g.strokeStyle="rgba(105,64,44,"+(.08+R()*.14)+")";
-      g.beginPath();g.moveTo(lx,ly);g.lineTo(lx+Math.cos(a)*l,ly+Math.sin(a)*l);g.stroke();}
-    for(var v=0;v<7;v++){var vx=R()*w;g.strokeStyle="rgba(92,116,112,.20)";g.lineWidth=2+R()*2;
-      g.beginPath();g.moveTo(vx,0);
-      g.bezierCurveTo(vx+24,h*.33,vx-20,h*.66,vx+10,h);g.stroke();}
-  },2,2);
-  var skinMat=new THREE.MeshPhysicalMaterial({color:0xc9b4a5,map:skinTex,bumpMap:skinTex,bumpScale:.35,
-    roughness:.56,metalness:0,sheen:.4,sheenColor:new THREE.Color(0xd8a888),
-    clearcoat:.07,clearcoatRoughness:.6});
-  var nailMat=new THREE.MeshPhysicalMaterial({color:0xa87f66,roughness:.45,
-    clearcoat:.3,clearcoatRoughness:.45});
   /* 旧金属筒身：划痕/锈点/磨损露底 */
   var metalTex=vmCanvasTex(256,256,function(g,w,h){
     g.fillStyle="#3c423c";g.fillRect(0,0,w,h);var R=rnd(97);
@@ -7033,21 +7013,6 @@ function buildViewmodel(){
   var reflectorMat=new THREE.MeshStandardMaterial({color:0xd6d9cf,roughness:.16,metalness:1,
     envMapIntensity:1.1,side:THREE.DoubleSide});
   var bakeliteMat=new THREE.MeshPhysicalMaterial({color:0x4a2420,roughness:.34,clearcoat:.55,clearcoatRoughness:.4});
-  var coatTex=vmCanvasTex(256,256,function(g,w,h){
-    g.fillStyle="#364144";g.fillRect(0,0,w,h);var R=rnd(61);
-    for(var y=0;y<h;y+=3){g.fillStyle="rgba(255,255,255,"+(.02+R()*.035)+")";g.fillRect(0,y,w,1);
-      g.fillStyle="rgba(0,0,0,.20)";g.fillRect(0,y+1,w,1);}
-    for(var x=0;x<w;x+=3){g.fillStyle="rgba(255,255,255,"+(.015+R()*.03)+")";g.fillRect(x,0,1,h);}
-    for(var i=0;i<34;i++){var bx=R()*w,by=R()*h,r=16+R()*60;
-      var rg=g.createRadialGradient(bx,by,0,bx,by,r);
-      rg.addColorStop(0,R()>.5?"rgba(10,16,17,.34)":"rgba(96,118,112,.13)");
-      rg.addColorStop(1,"rgba(0,0,0,0)");g.fillStyle=rg;
-      g.beginPath();g.arc(bx,by,r,0,7);g.fill();}
-  },3,3);
-  var coatMat=new THREE.MeshStandardMaterial({map:coatTex,bumpMap:coatTex,bumpScale:.5,roughness:.86,metalness:.02});
-  var coatDarkMat=new THREE.MeshStandardMaterial({color:0x171e20,roughness:.92});
-  var cuffMat=new THREE.MeshStandardMaterial({color:0x767c6e,roughness:.9});
-
   vmRoot=new THREE.Group();vmScene.add(vmRoot);
   vmGrip=new THREE.Group();vmRoot.add(vmGrip);
 
@@ -7092,7 +7057,7 @@ function buildViewmodel(){
   var tailEnd=new THREE.Mesh(new THREE.CircleGeometry(.031,28),barrelMat);
   tailEnd.position.z=.1155;torch.add(tailEnd);
   vmRing(torch,.026,-.024,.116,.014,.0032,steelMat,[.5,-.4,1]); /* 尾部挂环 */
-  /* 开关：金属底板 + 深红电木滑钮，拇指正搭其上 */
+  /* 开关：金属底板 + 深红电木滑钮（开关时滑钮下沉） */
   var plate=new THREE.Mesh(new THREE.BoxGeometry(.021,.006,.05),steelMat);
   plate.position.set(0,.0315,-.108);plate.castShadow=true;torch.add(plate);
   vmSwitch=new THREE.Group();vmSwitch.position.set(0,.037,-.108);torch.add(vmSwitch);
@@ -7103,54 +7068,8 @@ function buildViewmodel(){
     var screw=new THREE.Mesh(new THREE.CylinderGeometry(.0032,.0032,.004,12),brassMat);
     screw.position.set(0,.035,-.108+dz);torch.add(screw);});
 
-  /* ---- 右手：掌背 + 四指逐节绕筒 + 拇指压开关 ---- */
-  var hand=new THREE.Group();vmGrip.add(hand);
-  vmBall(hand,.02,-.055,.012,.05,skinMat,.82,.72,1.5,.06,0,.08);      /* 掌背主体（筒身下方） */
-  vmBall(hand,.026,-.044,-.034,.035,skinMat,.88,.8,1.3,.2,0,.1);      /* 大鱼际 */
-  vmBall(hand,.012,-.06,.05,.033,skinMat,.82,.74,1.2,0,0,.06);        /* 小鱼际 */
-  vmBall(hand,.046,-.07,.068,.039,skinMat,.76,.8,1.05,0,0,-.15);      /* 掌根/腕部 */
-  function vmFinger(z,r,endDeg){
-    var angs=[-75,-25,30,85,endDeg],rads=[.056,.052,.05,.048,.047],pts=[];
-    angs.forEach(function(a,i){
-      var rad=a*Math.PI/180;
-      pts.push([Math.cos(rad)*rads[i],Math.sin(rad)*rads[i],z]);
-    });
-    for(var i=0;i<4;i++){
-      vmCapsule(hand,pts[i],pts[i+1],r*(1-i*.07),skinMat);
-      if(i>0)vmBall(hand,pts[i][0],pts[i][1],z,r*1.04,skinMat,1,.94,1.06); /* 指节/指关节 */
-    }
-    var tip=pts[4],ta=endDeg*Math.PI/180;
-    vmBall(hand,tip[0],tip[1],z,r*.92,skinMat,1,.95,1.05);             /* 指尖 */
-    var nx=tip[0]+Math.cos(ta)*r*.82,ny=tip[1]+Math.sin(ta)*r*.82;
-    vmBall(hand,nx,ny,z,r*.66,nailMat,.9,.3,1.1,0,0,ta-Math.PI/2);     /* 指甲 */
-    vmBall(hand,pts[1][0]+.004,pts[1][1]+.004,z,r*1.14,skinMat,1,.9,1.08); /* 掌指关节隆起 */
-  }
-  vmFinger(-.041,.012,138);    /* 食指 */
-  vmFinger(-.0135,.0124,148);  /* 中指 */
-  vmFinger(.014,.0118,132);    /* 无名指 */
-  vmFinger(.0415,.010,115);    /* 小指 */
-  /* 拇指：自大鱼际伸出，绕过食指外侧，拇指腹搭在开关上 */
-  vmThumb=new THREE.Group();vmThumb.position.set(.032,-.042,-.02);hand.add(vmThumb);
-  var th=[[0,0,0],[.02,.03,-.028],[.018,.062,-.058],[-.006,.082,-.082],[-.03,.088,-.094]];
-  for(var ti=0;ti<4;ti++){
-    vmCapsule(vmThumb,th[ti],th[ti+1],.0128-ti*.0011,skinMat);
-    if(ti>0)vmBall(vmThumb,th[ti][0],th[ti][1],th[ti][2],.0122-ti*.001,skinMat,1,.94,1.05);
-  }
-  vmBall(vmThumb,-.033,.089,-.096,.0105,skinMat,1,.92,1.1);
-  vmBall(vmThumb,-.031,.098,-.094,.0078,nailMat,.95,.3,1.2,-.5,0,.25); /* 拇指甲 */
-  /* 手腕 -> 袖口 -> 深色外套袖子（向右下伸出画面） */
-  vmLimb(hand,[.04,-.065,.065],[.056,-.082,.102],.033,.035,skinMat);
-  vmBall(hand,.05,-.072,.08,.037,skinMat,.85,.85,1.1);
-  var sleeveAxis=[.62,-.38,.66];
-  vmLimb(hand,[.05,-.078,.098],[.112,-.118,.176],.053,.06,coatMat,26);  /* 袖口 */
-  vmRing(hand,.056,-.082,.106,.055,.0085,cuffMat,sleeveAxis,.94);       /* 内衬袖口边 */
-  vmRing(hand,.106,-.114,.168,.061,.008,coatDarkMat,sleeveAxis,.94);    /* 袖口压边 */
-  vmLimb(hand,[.108,-.116,.172],[.315,-.218,.405],.06,.092,coatMat,28); /* 袖身 */
-  [[.172,-.15,.246,.069],[.232,-.182,.318,.079],[.282,-.204,.37,.087]].forEach(function(wr){
-    vmRing(hand,wr[0],wr[1],wr[2],wr[3],.006,coatDarkMat,sleeveAxis,.92); /* 袖褶 */
-  });
-  vmBall(hand,.32,-.221,.413,.092,coatDarkMat,.9,.9,.55,.6,-.7,0);      /* 袖端收口（画外） */
-  vmGrip.rotation.set(.1,.34,-.08);
+  /* 无手：筒尾朝右下伸出画面，只露前半段，灯头朝向中心偏下 */
+  vmGrip.rotation.set(.13,.30,-.07);
 
   /* 主场景体积光锥：锥尖与手电灯头对齐，沿光轴射出 */
   vmConeMat=new THREE.ShaderMaterial({
@@ -7171,10 +7090,10 @@ function vmLayout(){
   var a=window.innerWidth/Math.max(1,window.innerHeight);
   var k=clamp((a-.72)/.65,0,1);k=k*k*(3-2*k);
   return {
-    x:.065+(.40-.065)*k,
-    y:-.188+(-.215+.188)*k,
+    x:.115+(.45-.115)*k,
+    y:-.238+(-.262+.238)*k,
     z:-.76+(-.80+.76)*k,
-    scale:.90+(.95-.90)*k,
+    scale:.80+(.88-.80)*k,
     lift:.115+(.045-.115)*k,
     fov:57+(52-57)*k
   };
@@ -7214,12 +7133,11 @@ function updateViewmodel(dt,t){
   vmState.lift+=((subOn?1:0)-vmState.lift)*Math.min(1,dt*4.2);
   vmState.lower+=((S.flashOn?0:1)-vmState.lower)*Math.min(1,dt*4.5);
   vmState.drop+=((viewOverride?1:0)-vmState.drop)*Math.min(1,dt*3.6);
-  /* 拇指按压与交互前伸计时 */
+  /* 开关按压与交互前伸计时 */
   vmState.press=Math.max(0,vmState.press-dt/.3);
   vmState.reach=Math.max(0,vmState.reach-dt/.48);
   var pressCurve=Math.sin(vmState.press*Math.PI);
   var reachCurve=Math.sin(vmState.reach*Math.PI);
-  if(vmThumb)vmThumb.rotation.x=-.17*pressCurve;
   if(vmSwitch){vmSwitch.position.y=.037-.0045*pressCurve;
     vmSwitch.position.z=-.108+.006*pressCurve}
   /* 合成偏移：步伐晃动 + 呼吸浮动 + 滞后 + 发抖 */
@@ -7435,14 +7353,14 @@ function updateCamera(dt,t){
   if(lightsOut)flick=.25;
   flash.castShadow=flashOn&&!renderLow;
   flash.intensity+=(((flashOn?62*flick:0))-flash.intensity)*Math.min(1,dt*14);
-  /* 光源与 viewmodel 灯头对齐：右下前方，随手部晃动/滞后同步偏移 */
+  /* 光源与 viewmodel 灯头对齐：右下前方，随手电晃动/滞后同步偏移 */
   var rightX=-camDir.z,rightZ=camDir.x,rl=Math.hypot(rightX,rightZ)||1;
   rightX/=rl;rightZ/=rl;
   var vmOx=vmState.offset.x*.55,vmOy=vmState.offset.y*.55;
   flash.position.set(
-    camPos.x+camDir.x*.52+rightX*(.085+vmOx),
-    camPos.y+camDir.y*.52-.135+vmOy,
-    camPos.z+camDir.z*.52+rightZ*(.085+vmOx));
+    camPos.x+camDir.x*.52+rightX*(.105+vmOx),
+    camPos.y+camDir.y*.52-.152+vmOy,
+    camPos.z+camDir.z*.52+rightZ*(.105+vmOx));
   flash.target.position.set(camPos.x+camDir.x*9,camPos.y+camDir.y*9-.12,camPos.z+camDir.z*9);
   if(vmCone){
     var coneDir=flash.target.position.clone().sub(flash.position).normalize();
