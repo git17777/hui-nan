@@ -149,6 +149,53 @@
     background:rgba(24,42,40,.85);color:#ecf3ee;font-size:13px;letter-spacing:.12em}
   .invList{font-size:14.5px;line-height:2.1;color:#dce9df}
   .invList b{color:#f0dda4;font-weight:600}
+
+  /* ---------- 非模态字幕条：只占底部一小条，不遮摇杆/按钮 ---------- */
+  #subtitle{pointer-events:none;display:flex;align-items:center;gap:14px;
+    bottom:calc(158px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    padding:12px 14px 14px 18px;cursor:default}
+  #subtitle.hidden{display:none!important}
+  #subMain{flex:1;min-width:0}
+  #subText{font-size:16.5px;min-height:0}
+  #subNext{pointer-events:auto;flex:none;min-width:82px;min-height:50px;
+    border-radius:10px;border:1px solid rgba(240,210,74,.6);
+    background:rgba(74,58,16,.72);color:#f7ecc2;font-size:15px;
+    letter-spacing:.18em;text-indent:.1em;animation:none;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
+  #subNext:active{background:rgba(116,90,22,.9)}
+  #subCount{font-size:10px;letter-spacing:.12em;color:#cdbd8a;text-indent:0}
+  #subCount:empty{display:none}
+  #subBar{position:absolute;left:14px;right:14px;bottom:5px;height:2px;
+    border-radius:2px;background:rgba(150,190,175,.18);overflow:hidden}
+  #subBarFill{display:block;height:100%;width:0;background:rgba(240,210,74,.75)}
+  body.sub-on #prompt{bottom:calc(272px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  @media (hover:hover) and (pointer:fine){
+    #subtitle{bottom:30px;width:min(720px,86vw)}
+    body.sub-on #prompt{bottom:158px}
+  }
+  @media (max-height:500px){
+    #subtitle{bottom:calc(14px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+      width:min(580px,54vw);padding:9px 12px 12px 15px}
+    #subText{font-size:15px;line-height:1.6}
+    #subNext{min-height:44px;min-width:74px}
+    body.sub-on #prompt{bottom:44%}
+  }
+  /* ---------- 阅读卡非模态：半透明小卡靠上，底部操控区全空 ---------- */
+  .card{touch-action:pan-y}
+  #cardOv.nonmodal{background:transparent;backdrop-filter:none;pointer-events:none;
+    align-items:flex-start;padding-top:calc(62px + env(safe-area-inset-top,0px))}
+  #cardOv.nonmodal .card{pointer-events:auto;width:min(520px,92vw);
+    max-height:min(54dvh,540px);padding:20px 22px 18px;
+    background:linear-gradient(180deg,rgba(20,32,30,.94),rgba(12,21,20,.94))}
+  #cardOv.nonmodal .cardBtns button{min-height:46px}
+  @media (max-height:500px){
+    #cardOv.nonmodal{padding-top:12px;align-items:center}
+    #cardOv.nonmodal .card{max-height:82dvh;width:min(520px,58vw)}
+  }
+  /* 暂停页音量滑杆 */
+  .pauseRow input[type=range]{flex:1;max-width:170px;margin:0 10px;
+    accent-color:#c9a83c;height:28px}
+  .pauseRow .volVal{min-width:38px;text-align:right;color:#f0dda4;font-size:13px}
 </style>
 </head>
 <body>
@@ -171,10 +218,10 @@
     <button id="actBtn" class="touchBtn">交互</button>
   </div>
 
-  <div id="subtitle" class="hidden">
-    <div id="subWho"></div>
-    <div id="subText"></div>
-    <div id="subNext">点按继续 ▸</div>
+  <div id="subtitle" class="hidden" aria-live="polite">
+    <div id="subMain"><div id="subWho"></div><div id="subText"></div></div>
+    <button id="subNext" type="button">继续 ▸<span id="subCount"></span></button>
+    <div id="subBar"><i id="subBarFill"></i></div>
   </div>
 
   <div id="fade"></div>
@@ -4918,7 +4965,11 @@ function freshState(keep){
   return {stage:"prologue",map:"lobby",px:8.5,py:10.2,ang:-Math.PI/2,
     inv:{flashlight:true},flags:{},doors:{},power:false,flashOn:true,
     endings:(keep&&keep.endings)||{},sound:!keep||keep.sound!==false,
-    vib:!keep||keep.vib!==false,quality:(keep&&keep.quality)||"high",started:true,choiceSnap:null,playSec:0};
+    vib:!keep||keep.vib!==false,quality:(keep&&keep.quality)||"high",started:true,choiceSnap:null,playSec:0,
+    volMaster:(keep&&keep.volMaster!==undefined)?keep.volMaster:90,
+    volAmb:(keep&&keep.volAmb!==undefined)?keep.volAmb:80,
+    volSfx:(keep&&keep.volSfx!==undefined)?keep.volSfx:100,
+    autoSub:!keep||keep.autoSub!==false};
 }
 function save(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(S))}catch(e){}}
 function loadSave(){try{var r=localStorage.getItem(SAVE_KEY);return r?JSON.parse(r):null}catch(e){return null}}
@@ -4926,11 +4977,32 @@ S=loadSave()||freshState(null); S.started=!!loadSave();
 if(!S.quality)S.quality="high";
 if(!S.flags)S.flags={}; if(!S.doors)S.doors={}; if(!S.inv)S.inv={flashlight:true};
 
-/* ---------- 音频：全部 WebAudio 合成 ---------- */
-var AC=null,master=null,rainGain=null,rhymeTimer=null,verb=null;
+/* ---------- 音频：全部 WebAudio 合成，分层混音 ----------
+   总线：ambBus（环境）/ sfxBus（音效）→ master → 压缩器 → 输出；
+   混响（潮湿楼道 IR）为并行发送。音量三档存档：volMaster/volAmb/volSfx。 */
+var AC=null,master=null,ambBus=null,sfxBus=null,verb=null,NB=null,AMB=null;
+var rhymeTimer=null,rhymeNodes=[],heartLevel=0,heartT=0,breathAlt=false;
+var ambAcc=0,ambEventT=5,thunderT=45,fireCrackleT=0,lastHumDrop=false;
+function volOf(k,def){return (S&&S[k]!==undefined&&S[k]!==null)?S[k]:def}
+function applyVolumes(){
+  if(!AC||!master)return;
+  var t=AC.currentTime;
+  master.gain.setTargetAtTime(S.sound?0.9*(volOf("volMaster",90)/100):0,t,.05);
+  if(ambBus)ambBus.gain.setTargetAtTime(volOf("volAmb",80)/100,t,.05);
+  if(sfxBus)sfxBus.gain.setTargetAtTime(volOf("volSfx",100)/100,t,.05);
+}
 function audioInit(){
-  if(AC||typeof AudioContext==="undefined")return;
-  try{AC=new AudioContext();master=AC.createGain();master.gain.value=S.sound?0.9:0;master.connect(AC.destination);
+  if(AC){if(AC.state==="suspended")AC.resume();return}
+  if(typeof AudioContext==="undefined"&&typeof webkitAudioContext==="undefined")return;
+  try{
+    AC=new (window.AudioContext||window.webkitAudioContext)();
+    var comp=AC.createDynamicsCompressor();
+    comp.threshold.value=-18;comp.knee.value=22;comp.ratio.value=6;
+    comp.attack.value=.004;comp.release.value=.24;
+    comp.connect(AC.destination);
+    master=AC.createGain();master.connect(comp);
+    ambBus=AC.createGain();ambBus.connect(master);
+    sfxBus=AC.createGain();sfxBus.connect(master);
     /* 空间混响：潮湿楼道的回声 */
     verb=AC.createConvolver();
     var irLen=Math.floor(AC.sampleRate*1.9),ir=AC.createBuffer(2,irLen,AC.sampleRate);
@@ -4939,66 +5011,444 @@ function audioInit(){
     verb.buffer=ir;
     var verbGain=AC.createGain();verbGain.gain.value=.5;
     verb.connect(verbGain);verbGain.connect(master);
-    startRain();}catch(e){AC=null}
+    /* 共用噪声缓冲，避免每次命中都分配 */
+    NB=AC.createBuffer(1,AC.sampleRate*4,AC.sampleRate);
+    var nd=NB.getChannelData(0);
+    for(var j=0;j<nd.length;j++)nd[j]=Math.random()*2-1;
+    applyVolumes();
+    startAmbience();
+  }catch(e){AC=null}
 }
-function noiseBuf(sec){var b=AC.createBuffer(1,AC.sampleRate*sec,AC.sampleRate),d=b.getChannelData(0);
-  for(var i=0;i<d.length;i++)d[i]=Math.random()*2-1;return b}
-function startRain(){
-  var src=AC.createBufferSource();src.buffer=noiseBuf(2.5);src.loop=true;
-  var f=AC.createBiquadFilter();f.type="lowpass";f.frequency.value=900;
-  rainGain=AC.createGain();rainGain.gain.value=0.045;
-  src.connect(f);f.connect(rainGain);rainGain.connect(master);src.start();
-  var src2=AC.createBufferSource();src2.buffer=noiseBuf(1.7);src2.loop=true;
-  var f2=AC.createBiquadFilter();f2.type="bandpass";f2.frequency.value=3200;f2.Q.value=.6;
-  var g2=AC.createGain();g2.gain.value=0.008;
-  src2.connect(f2);f2.connect(g2);g2.connect(master);src2.start();
+function loopNoise(type,freq,q){
+  var src=AC.createBufferSource();src.buffer=NB;src.loop=true;
+  src.playbackRate.value=.85+Math.random()*.3;
+  var f=AC.createBiquadFilter();f.type=type;f.frequency.value=freq;f.Q.value=q||.7;
+  var g=AC.createGain();g.gain.value=0;
+  src.connect(f);f.connect(g);g.connect(ambBus);src.start();
+  return {src:src,f:f,g:g};
 }
-function tone(freq,dur,type,vol,slideTo,delay){
-  if(!AC)return;var t=AC.currentTime+(delay||0);
+function lfo(rate,depth,param){
+  var o=AC.createOscillator(),g=AC.createGain();
+  o.frequency.value=rate;g.gain.value=depth;
+  o.connect(g);g.connect(param);o.start();
+}
+function startAmbience(){
+  AMB={};
+  /* 雨：远层闷响 + 近层雨点沙沙，两层呼吸感不同 */
+  AMB.rainFar=loopNoise("lowpass",680,.5);
+  AMB.rainNear=loopNoise("bandpass",3000,.45);
+  lfo(.07,.006,AMB.rainFar.g.gain);
+  lfo(.11,420,AMB.rainNear.f.frequency);
+  /* 穿楼道的风：带通扫频 + 阵风起伏 */
+  AMB.wind=loopNoise("bandpass",420,1.1);
+  lfo(.05,170,AMB.wind.f.frequency);
+  lfo(.037,.004,AMB.wind.g.gain);
+  /* 电流嗡鸣：100Hz 基频 + 200Hz 谐波，增益随供电/灯闪 */
+  AMB.humG=AC.createGain();AMB.humG.gain.value=0;AMB.humG.connect(ambBus);
+  [100,200].forEach(function(fr,i){
+    var o=AC.createOscillator();o.type="sine";o.frequency.value=fr;
+    var g=AC.createGain();g.gain.value=i?.35:1;
+    o.connect(g);g.connect(AMB.humG);o.start();
+  });
+  /* 记忆回放的火场轰鸣 */
+  AMB.fire=loopNoise("lowpass",420,.6);
+  lfo(.9,130,AMB.fire.f.frequency);
+  updateAmbience(1,0,true);
+}
+/* 环境层目标电平：按地图远近、供电、记忆/天亮状态 */
+function updateAmbience(dt,t,force){
+  if(!AC||!AMB)return;
+  ambAcc+=dt;
+  if(!force&&ambAcc<.22)return;
+  ambAcc=0;
+  var mem=S.flags&&S.flags.memory,dawn=S.flags&&S.flags.dawn;
+  var rainScale={lobby:1,floor4:.55,half:.45,duty:.5,storage:.3}[S.map]||.6;
+  if(homeVisible())rainScale=.7;
+  if(mem)rainScale=.1;else if(dawn)rainScale=.22;
+  var windScale={lobby:.55,floor4:.95,half:.4,duty:.45,storage:.22}[S.map]||.5;
+  if(mem)windScale=.3;
+  var hum=0;
+  if(S.power&&!mem&&playing){
+    if(S.map==="lobby")hum=.55;
+    else if(S.map==="floor4"){
+      var drop=Math.sin(t*23)>.965||Math.sin(t*7.3)>.992;
+      hum=drop?.12:.75;
+      if(drop&&!lastHumDrop&&Math.random()<.7)
+        noiseHit(.05,3400,.02,"bandpass",0,{q:2,verb:.1});
+      lastHumDrop=drop;
+    }
+    else if(S.map==="half")hum=.8;
+    else if(S.map==="storage")hum=.25;
+    else hum=.4;
+  }
+  var tc=.45,now=AC.currentTime;
+  AMB.rainFar.g.gain.setTargetAtTime(.042*rainScale,now,tc);
+  AMB.rainNear.g.gain.setTargetAtTime(.009*rainScale,now,tc);
+  AMB.wind.g.gain.setTargetAtTime(.011*windScale,now,tc);
+  AMB.humG.gain.setTargetAtTime(.013*hum,now,.12);
+  AMB.fire.g.gain.setTargetAtTime(mem?.15:0,now,.8);
+}
+/* 每帧音频调度：随机环境事件、心跳、火场爆裂 */
+function tickAudio(dt,t){
+  if(!AC)return;
+  updateAmbience(dt,t,false);
+  if(!playing||homeVisible())return;
+  /* 随机环境点声：屋檐滴水 / 水管 / 老楼吱呀 */
+  ambEventT-=dt;
+  if(ambEventT<=0){
+    ambEventT=3.5+Math.random()*8;
+    var r=Math.random(),pan=Math.random()*1.6-.8;
+    if(r<.58)sDrip(pan,.5+Math.random()*.7);
+    else if(r<.83)sPipe(pan);
+    else sCreakAmb(pan);
+  }
+  thunderT-=dt;
+  if(thunderT<=0){
+    thunderT=42+Math.random()*45;
+    if((S.map==="lobby"||S.map==="floor4")&&!S.flags.memory)sThunder();
+  }
+  if(S.flags.memory){
+    fireCrackleT-=dt;
+    if(fireCrackleT<=0){fireCrackleT=.08+Math.random()*.5;
+      noiseHit(.05,1800+Math.random()*2600,.03+Math.random()*.05,"bandpass",0,
+        {q:1.4,pan:Math.random()*1.4-.7,verb:.25});}
+  }
+  /* 心跳：事件抬升强度，随后缓慢平复；强时带呼吸 */
+  if(heartLevel>.16){
+    heartLevel=Math.max(0,heartLevel-dt*.045);
+    heartT-=dt;
+    if(heartT<=0){
+      var lv=heartLevel;
+      tone(57,.17,"sine",.1+.26*lv,43,0,{verb:.15});
+      tone(51,.15,"sine",.07+.18*lv,40,.23,{verb:.15});
+      if(lv>.55){breathAlt=!breathAlt;sBreath(.028*lv,breathAlt?.15:-.15)}
+      heartT=1.18-.5*lv;
+    }
+  }
+}
+function panNode(pan){
+  if(pan&&AC.createStereoPanner){
+    var p=AC.createStereoPanner();p.pan.value=clamp(pan,-.9,.9);return p;
+  }
+  return null;
+}
+function route(g,opts){
+  opts=opts||{};
+  var bus=opts.bus==="amb"?ambBus:sfxBus;
+  var p=panNode(opts.pan);
+  if(p){g.connect(p);p.connect(bus)}else g.connect(bus);
+  var va=opts.verb===undefined?.3:opts.verb;
+  if(verb&&va>0){var wg=AC.createGain();wg.gain.value=va;g.connect(wg);wg.connect(verb)}
+}
+function tone(freq,dur,type,vol,slideTo,delay,opts){
+  if(!AC)return;opts=opts||{};
+  var t=AC.currentTime+(delay||0);
   var o=AC.createOscillator(),g=AC.createGain();
   o.type=type||"sine";o.frequency.setValueAtTime(freq,t);
   if(slideTo)o.frequency.exponentialRampToValueAtTime(Math.max(20,slideTo),t+dur);
-  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol||.1,t+.015);
+  var atk=opts.a||.015;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol||.1,t+atk);
   g.gain.exponentialRampToValueAtTime(.0001,t+dur);
-  o.connect(g);g.connect(master);if(verb){var wg=AC.createGain();wg.gain.value=.32;g.connect(wg);wg.connect(verb)}o.start(t);o.stop(t+dur+.05);
+  o.connect(g);route(g,opts);o.start(t);o.stop(t+dur+.05);
 }
-function noiseHit(dur,freq,vol,type,delay){
-  if(!AC)return;var t=AC.currentTime+(delay||0);
-  var s=AC.createBufferSource();s.buffer=noiseBuf(dur+.1);
-  var f=AC.createBiquadFilter();f.type=type||"lowpass";f.frequency.value=freq;
-  var g=AC.createGain();g.gain.setValueAtTime(vol,t);
+function noiseHit(dur,freq,vol,type,delay,opts){
+  if(!AC)return;opts=opts||{};
+  var t=AC.currentTime+(delay||0);
+  var s=AC.createBufferSource();s.buffer=NB;
+  if(opts.rate)s.playbackRate.value=opts.rate;
+  var f=AC.createBiquadFilter();f.type=type||"lowpass";f.frequency.setValueAtTime(freq,t);
+  f.Q.value=opts.q||.8;
+  if(opts.slide)f.frequency.exponentialRampToValueAtTime(Math.max(40,opts.slide),t+dur);
+  var g=AC.createGain();
+  var atk=opts.a||.008;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+atk);
   g.gain.exponentialRampToValueAtTime(.0001,t+dur);
-  s.connect(f);f.connect(g);g.connect(master);if(verb){var wg2=AC.createGain();wg2.gain.value=.3;g.connect(wg2);wg2.connect(verb)}s.start(t);s.stop(t+dur+.1);
+  s.connect(f);f.connect(g);route(g,opts);
+  s.start(t,Math.random()*2.2);s.stop(t+dur+.08);
 }
 function vibrate(p){if(S.vib&&navigator.vibrate)try{navigator.vibrate(p)}catch(e){}}
-function sKnock(n){for(var i=0;i<(n||3);i++){tone(74,.34,"sine",.5,42,i*.62);noiseHit(.12,420,.22,"lowpass",i*.62)}
-  vibrate([90,520,90,520,140])}
-function sStatic(d){noiseHit(d||.7,2600,.09,"bandpass");tone(1200,.08,"square",.015)}
-function sDoor(){tone(150,.7,"sawtooth",.028,84);noiseHit(.5,600,.03)}
-function sClunk(){tone(96,.22,"square",.12,55);noiseHit(.15,900,.1)}
-function sPickup(){tone(660,.16,"sine",.06);tone(990,.22,"sine",.05,null,.09)}
-function sStep(alt){noiseHit(.13,alt?520:430,.075,"lowpass");noiseHit(.07,2400,.018,"bandpass")}
-function sSting(){tone(1244,1.1,"triangle",.05,1174);tone(1318,1.1,"triangle",.04,1244,.02);tone(98,1.2,"sine",.16,65)}
-function sHeartbeat(){tone(58,.18,"sine",.34,44);tone(52,.16,"sine",.24,40,.24)}
-function sPhoneBuzz(){tone(196,.4,"square",.03);vibrate([220,120,220])}
-/* 童谣《落雨大，水浸街》简单音阶哼唱 */
+/* 声源相对玩家的左右定位 */
+function spatialPan(x,y){
+  var rel=Math.atan2(y-S.py,x-S.px)-S.ang;
+  return clamp(Math.sin(rel),-.85,.85);
+}
+/* ---------- 环境点声 ---------- */
+function sDrip(pan,vol){
+  tone(1350+Math.random()*500,.16,"sine",.045*(vol||1),620,0,{pan:pan,verb:.85,bus:"amb"});
+  noiseHit(.05,2600,.012*(vol||1),"bandpass",0,{pan:pan,verb:.6,bus:"amb"});
+}
+function sPipe(pan){
+  tone(88,.3,"sine",.07,58,0,{pan:pan,verb:.5,bus:"amb"});
+  noiseHit(.55,520,.022,"bandpass",.08,{pan:pan,slide:210,q:3,verb:.5,bus:"amb"});
+}
+function sCreakAmb(pan){
+  tone(120+Math.random()*60,.8,"sawtooth",.011,74,0,{pan:pan,a:.25,verb:.55,bus:"amb"});
+}
+function sThunder(){
+  noiseHit(2.9,135,.13,"lowpass",0,{a:.45,verb:.35,bus:"amb"});
+  tone(47,2.4,"sine",.07,36,0,{a:.4,verb:.2,bus:"amb"});
+}
+function sBreath(vol,pan){
+  noiseHit(.72,520,vol||.03,"bandpass",0,{a:.22,slide:330,q:.9,pan:pan||0,verb:.18});
+}
+/* ---------- UI / 提示 ---------- */
+function sClick(vol){
+  noiseHit(.04,3200,.045*(vol||1),"bandpass",0,{q:1.1,verb:.05});
+  tone(1750,.035,"square",.011*(vol||1),null,0,{verb:.03});
+}
+function sObjective(){
+  tone(880,.22,"sine",.026,null,0,{verb:.35});
+  tone(1174,.34,"sine",.022,null,.13,{verb:.35});
+}
+function sDawn(){
+  [523,659,784].forEach(function(f,i){
+    tone(f,1.6,"sine",.032,null,i*.22,{a:.3,verb:.6})});
+}
+function sPickup(){
+  tone(660,.16,"sine",.05,null,0,{verb:.3});
+  tone(990,.24,"sine",.042,null,.09,{verb:.3});
+}
+function sFlash(on){
+  noiseHit(.03,2600,.07,"bandpass",0,{q:1.6,verb:.05});
+  tone(on?1450:920,.05,"square",.026,null,.035,{verb:.04});
+  noiseHit(.03,2100,.05,"bandpass",.04,{q:1.6,verb:.05});
+}
+/* ---------- 交互物 ---------- */
+function sMailbox(){
+  noiseHit(.16,1750,.09,"bandpass",0,{q:5,verb:.35});
+  tone(615,.34,"square",.032,408,0,{verb:.4});
+  noiseHit(.3,850,.035,"bandpass",.05,{slide:520,q:2,verb:.35});
+}
+function sTin(){
+  noiseHit(.12,2300,.07,"bandpass",0,{q:6,verb:.35});
+  tone(840,.26,"triangle",.04,560,.02,{verb:.4});
+}
+function sToolbox(){
+  sClick(1.1);
+  for(var i=0;i<3;i++)
+    noiseHit(.06,1500+Math.random()*900,.05,"bandpass",.07+i*.09,{q:4,verb:.3});
+  tone(132,.5,"sawtooth",.016,86,.06,{verb:.3});
+}
+function sPaper(){
+  noiseHit(.34,2400,.05,"bandpass",0,{a:.06,q:.7,slide:1600,verb:.22});
+  noiseHit(.26,3000,.032,"bandpass",.18,{a:.05,q:.7,slide:2100,verb:.22});
+}
+function sPendant(){
+  sClick(.7);
+  tone(2637,.85,"sine",.038,null,.03,{verb:.55});
+  tone(3951,.6,"sine",.02,null,.05,{verb:.55});
+}
+function sKeyJingle(){
+  for(var i=0;i<4;i++)
+    tone(2100+Math.random()*1400,.14,"sine",.026,null,i*.07,{verb:.4});
+}
+function sKeyTurn(){
+  noiseHit(.32,1250,.055,"bandpass",0,{slide:760,q:3.2,verb:.35});
+  sClick(.9);
+  tone(196,.2,"square",.05,120,.3,{verb:.3});
+  noiseHit(.1,640,.07,"lowpass",.32,{verb:.3});
+}
+function sRecorder(){
+  sClick(1.2);
+  noiseHit(.55,4200,.016,"bandpass",.06,{a:.05,q:.5,verb:.1});
+}
+function sFuseSpark(){
+  tone(96,.22,"square",.1,55,0,{verb:.25});
+  for(var i=0;i<9;i++)
+    noiseHit(.035,3600+Math.random()*2400,.05,"highpass",.06+Math.random()*.4,
+      {q:.8,verb:.15,pan:Math.random()*.5-.25});
+  tone(100,.7,"sine",.045,null,.15,{a:.1,verb:.2});
+}
+function sSwitchHeavy(){
+  noiseHit(.28,700,.07,"bandpass",0,{slide:380,q:2,verb:.35});
+  tone(72,.42,"square",.16,44,.24,{verb:.4});
+  noiseHit(.2,480,.16,"lowpass",.24,{verb:.45});
+  for(var i=0;i<7;i++)
+    noiseHit(.04,3400+Math.random()*2600,.06,"highpass",.26+Math.random()*.3,{verb:.2});
+  tone(52,1.1,"sine",.2,34,.26,{verb:.5});
+}
+function sWardrobe(){
+  tone(138,.85,"sawtooth",.02,88,0,{a:.12,verb:.4});
+  noiseHit(.6,340,.04,"bandpass",0,{a:.1,slide:220,q:1.6,verb:.4});
+  tone(82,.3,"sine",.09,54,.72,{verb:.4});
+}
+function sCabinetFall(){
+  var pan=spatialPan(20.5,7.5);
+  noiseHit(.55,520,.3,"lowpass",0,{pan:pan,verb:.55});
+  tone(58,.7,"sine",.3,38,0,{pan:pan,verb:.5});
+  [196,311,466,740].forEach(function(f,i){
+    tone(f,.9-i*.12,"triangle",.07-i*.012,f*.94,.02+i*.03,{pan:pan,verb:.6})});
+  for(var i=0;i<5;i++)
+    noiseHit(.07,1400+Math.random()*1600,.05,"bandpass",.3+i*.13,
+      {q:4,pan:pan,verb:.5});
+  vibrate(110);
+}
+function sLocked(){
+  sClick(1.1);
+  noiseHit(.09,900,.08,"bandpass",.09,{q:3,verb:.3});
+  tone(110,.22,"square",.06,72,.1,{verb:.3});
+}
+function sStairs(){
+  for(var i=0;i<4;i++){
+    var pan=i%2?.22:-.22;
+    noiseHit(.16,460,.07,"lowpass",i*.34,{pan:pan,verb:.75});
+    noiseHit(.09,1500,.02,"bandpass",i*.34+.02,{pan:pan,verb:.7});
+  }
+}
+function sDoor(open){
+  sClick(.8);
+  var base=118+Math.random()*46;
+  tone(base,.72,"sawtooth",.02,base*.58,.05,{a:.14,verb:.45});
+  tone(1850+Math.random()*500,.4,"sine",.006,1420,.12,{a:.1,verb:.4});
+  noiseHit(.55,520,.026,"bandpass",.05,{a:.1,slide:340,q:1.8,verb:.4});
+  if(open===false){
+    tone(84,.3,"sine",.13,52,.62,{verb:.45});
+    noiseHit(.14,560,.1,"lowpass",.62,{verb:.4});
+  }
+}
+function sClunk(){
+  tone(96,.24,"square",.11,55,0,{verb:.35});
+  noiseHit(.16,880,.09,"lowpass",0,{verb:.35});
+}
+/* ---------- 脚步：按地面材质 ---------- */
+function surfaceAt(){
+  if(S.map==="storage")return "dull";
+  if(S.map==="floor4")return S.py<5.6?"wood":"tile";
+  if(S.map==="duty")return "wood";
+  if(S.map==="half")return "concrete";
+  if(S.map==="lobby")return S.px>9.4&&S.py<9.4?"concrete":"tile";
+  return "tile";
+}
+function sStep(alt,surface,mag){
+  var v=.55+.45*Math.min(1,mag||1),pan=alt?.14:-.14;
+  var det=.94+Math.random()*.12;
+  if(surface==="wood"){
+    tone((alt?96:86)*det,.22,"sine",.075*v,58,0,{pan:pan,verb:.35});
+    tone((alt?150:132)*det,.34,"sawtooth",.012*v,92,0,{pan:pan,a:.05,verb:.4});
+    noiseHit(.09,700,.028*v,"bandpass",0,{pan:pan,verb:.3});
+  }else if(surface==="concrete"){
+    noiseHit(.14,380*det,.085*v,"lowpass",0,{pan:pan,verb:.4});
+    noiseHit(.06,1150,.016*v,"bandpass",0,{pan:pan,verb:.3});
+  }else if(surface==="dull"){
+    tone(74*det,.26,"sine",.1*v,48,0,{pan:pan,verb:.18});
+    noiseHit(.12,300,.06*v,"lowpass",0,{pan:pan,verb:.15});
+  }else{/* 瓷砖水渍：啪嗒 + 水花 */
+    noiseHit(.11,(alt?920:790)*det,.075*v,"bandpass",0,{pan:pan,q:1.1,verb:.45});
+    noiseHit(.16,3100,.026*v,"bandpass",.015,{pan:pan,q:.7,slide:1900,verb:.4});
+    tone((alt?210:188)*det,.1,"sine",.03*v,120,0,{pan:pan,verb:.35});
+  }
+  /* 湿衣物摩擦，极轻 */
+  noiseHit(.13,640,.008*v,"bandpass",0,{a:.04,slide:460,q:.9,pan:-pan,verb:.2});
+}
+/* ---------- 恐怖事件 ---------- */
+function sKnock(n,pan,vol){
+  n=n||3;pan=pan||0;vol=vol||1;
+  for(var i=0;i<n;i++){
+    var d=i*.62;
+    tone(70,.4,"sine",.46*vol,40,d,{pan:pan,verb:.6});
+    noiseHit(.1,390,.2*vol,"bandpass",d,{pan:pan,q:1.6,verb:.55});
+    tone(46,.55,"sine",.2*vol,33,d+.02,{pan:pan,verb:.5});
+  }
+  if(n>=3)vibrate([90,520,90,520,140]);
+}
+function sStatic(d){
+  d=d||.7;
+  noiseHit(d,2600,.075,"bandpass",0,{q:.55,verb:.18});
+  var bursts=Math.max(2,Math.floor(d*7));
+  for(var i=0;i<bursts;i++)
+    noiseHit(.035,1800+Math.random()*2600,.05,"bandpass",Math.random()*d,
+      {q:1.4,verb:.12,pan:Math.random()*.7-.35});
+  tone(1200,.07,"square",.012,null,0,{verb:.1});
+}
+function sIntercom(){
+  sStatic(.55);
+  tone(1410,.09,"square",.02,null,.12,{verb:.25});
+  tone(880,.3,"sine",.018,760,.2,{a:.06,verb:.3});
+}
+function sRaincoat(pan,vol){
+  pan=pan||0;vol=vol||.08;
+  noiseHit(.42,760,vol,"bandpass",0,{a:.09,slide:470,q:.85,pan:pan,verb:.4});
+  noiseHit(.36,690,vol*.8,"bandpass",.5,{a:.08,slide:430,q:.85,pan:pan,verb:.4});
+  noiseHit(.1,980,vol*.55,"bandpass",.24,{q:1.1,pan:pan,verb:.35});
+}
+function sSting(){
+  tone(96,1.3,"sine",.24,58,0,{verb:.55});
+  noiseHit(.5,300,.14,"lowpass",0,{verb:.5});
+  [1244,1318,1864].forEach(function(f,i){
+    tone(f,1.15,"triangle",.045-i*.01,f*.94,i*.02,{a:.03,verb:.65})});
+  tone(622,.9,"sawtooth",.014,587,.03,{a:.08,verb:.6});
+  heartLevel=Math.max(heartLevel,.85);heartT=Math.min(heartT,.14);
+}
+function sHeartbeat(level){
+  heartLevel=Math.max(heartLevel,level||.75);
+  heartT=Math.min(heartT,.14);
+}
+function sPhoneBuzz(){
+  for(var i=0;i<3;i++){
+    tone(196,.32,"square",.028,null,i*.42,{verb:.12});
+    noiseHit(.3,900,.02,"bandpass",i*.42,{q:2,verb:.1});
+  }
+  vibrate([220,120,220]);
+}
+function sGlass(){
+  noiseHit(.42,5200,.09,"highpass",0,{verb:.55});
+  for(var i=0;i<7;i++)
+    tone(2600+Math.random()*1900,.5,"sine",.026,null,Math.random()*.45,
+      {verb:.65,pan:Math.random()*1.2-.6});
+}
+function sFireWhoosh(){
+  noiseHit(1.35,320,.17,"lowpass",0,{a:.22,slide:980,verb:.5});
+  noiseHit(.9,1500,.05,"bandpass",.18,{a:.2,slide:2600,q:.6,verb:.45});
+}
+/* 童谣《落雨大，水浸街》：哼唱 + 气息层，远近/方位可变 */
 var RHYME=[392,440,523,440,392,330,392,440,392,330,294,330];
-function sRhyme(vol,slow){
-  if(!AC)return;var step=slow?.52:.42;
+function sRhyme(vol,slow,pan){
+  if(!AC)return 0;
+  vol=vol||.045;pan=pan||0;
+  var step=slow?.52:.42;
   RHYME.forEach(function(f,i){
-    var t=AC.currentTime+i*step,o=AC.createOscillator(),g=AC.createGain(),v=AC.createOscillator(),vg=AC.createGain();
-    o.type="sine";o.frequency.value=f;v.frequency.value=5.2;vg.gain.value=f*.006;
-    v.connect(vg);vg.connect(o.frequency);
-    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol||.045,t+.09);
-    g.gain.setValueAtTime(vol||.045,t+step-.1);g.gain.linearRampToValueAtTime(0,t+step);
+    var t=AC.currentTime+i*step;
+    var o=AC.createOscillator(),o2=AC.createOscillator(),g=AC.createGain();
+    var vib=AC.createOscillator(),vg=AC.createGain();
+    o.type="sine";o.frequency.value=f;
+    o2.type="triangle";o2.frequency.value=f*2;
+    vib.frequency.value=5.2;vg.gain.value=f*.006;
+    vib.connect(vg);vg.connect(o.frequency);
+    g.gain.setValueAtTime(0,t);
+    g.gain.linearRampToValueAtTime(vol,t+.09);
+    g.gain.setValueAtTime(vol,t+step-.1);
+    g.gain.linearRampToValueAtTime(0,t+step);
     var f2=AC.createBiquadFilter();f2.type="lowpass";f2.frequency.value=1500;
-    o.connect(f2);f2.connect(g);g.connect(master);if(verb){var wg3=AC.createGain();wg3.gain.value=.45;g.connect(wg3);wg3.connect(verb)}o.start(t);v.start(t);o.stop(t+step+.05);v.stop(t+step+.05);
+    var g2=AC.createGain();g2.gain.value=.14;
+    o.connect(f2);o2.connect(g2);g2.connect(f2);f2.connect(g);
+    route(g,{pan:pan,verb:.6});
+    o.start(t);o2.start(t);vib.start(t);
+    o.stop(t+step+.05);o2.stop(t+step+.05);vib.stop(t+step+.05);
+    rhymeNodes.push(g);
   });
+  /* 气息：跟随哼唱的轻噪声 */
+  noiseHit(RHYME.length*step,950,vol*.22,"bandpass",0,
+    {a:.4,q:.7,pan:pan,verb:.5});
   return RHYME.length*step;
 }
-function rhymeLoop(vol){stopRhyme();var d=sRhyme(vol,true)||6;
-  rhymeTimer=setInterval(function(){sRhyme(vol,true)},(d+1.6)*1000)}
-function stopRhyme(){if(rhymeTimer){clearInterval(rhymeTimer);rhymeTimer=null}}
+function rhymeLoop(vol){
+  stopRhyme();
+  var pan=-.45;
+  var d=sRhyme(vol,true,pan)||6;
+  rhymeTimer=setInterval(function(){
+    pan=pan<0?.45:-.45;
+    sRhyme(vol,true,pan);
+  },(d+1.6)*1000);
+}
+function stopRhyme(){
+  if(rhymeTimer){clearInterval(rhymeTimer);rhymeTimer=null}
+  if(AC)rhymeNodes.forEach(function(g){
+    try{g.gain.cancelScheduledValues(AC.currentTime);
+      g.gain.setTargetAtTime(0,AC.currentTime,.09)}catch(e){}
+  });
+  rhymeNodes=[];
+}
+
 
 /* ---------- 地图 ---------- */
 /* #湿墙 W墙纸 T瓷砖 N新砌墙 O窗 D普通门 1-4房门 C储物间矮门 .空地 */
@@ -5121,7 +5571,7 @@ var TILE=1.5,WALL_H=3.05,EYE=1.62;
 function W(v){return v*TILE}
 var renderer,scene,camera,flash,flashTarget,fillLight,hemi;
 var mapGroups={},doorMeshes={},bulbLights={lobby:[],floor4:[],half:[],duty:[],storage:[]};
-var FIG={},PROP={},pitch=0,viewOverride=null,sceneOpen=false,cardOpen=false,subQueue=null,subDone=null;
+var FIG={},PROP={},pitch=0,viewOverride=null,sceneOpen=false,cardOpen=false,cardModal=false,phoneOpen=false,endingSeq=false,subQueue=null;
 var playing=false,shakeT=0,bobT=0,lightsOut=false,dawnT=0,cabinetAnim=0,homeT=0;
 var tweens=[];
 function tween(dur,fn,done){tweens.push({t:0,dur:dur,fn:fn,done:done})}
@@ -6496,7 +6946,7 @@ function syncScene(dt,t){
     PROP.fireCabinet.rotation.z=e*1.42;
     PROP.fireCabinet.position.x=-e*.55;
     PROP.fireCabinet.position.y=Math.sin(e*Math.PI)*.06;
-    if(cabinetAnim>=1&&!f._cabLanded){f._cabLanded=true}
+    if(cabinetAnim>=1&&!f._cabLanded){f._cabLanded=true;if(playing)sCabinetFall()}
   }else if(cabTarget===0&&cabinetAnim>0){
     cabinetAnim=0;PROP.fireCabinet.rotation.z=0;
     PROP.fireCabinet.position.set(0,0,0);f._cabLanded=false;
@@ -6712,8 +7162,12 @@ function endScene(){
 var toastTimer=null;
 function toast(msg){var t=$("toast");t.textContent=msg;t.style.opacity=1;
   clearTimeout(toastTimer);toastTimer=setTimeout(function(){t.style.opacity=0},2600)}
-function setStage(s){S.stage=s;refreshHUD();save()}
-function give(item){if(!S.inv[item]){S.inv[item]=true;toast("获得："+ITEMS[item]);sPickup();refreshHUD();save()}}
+function setStage(s){var changed=S.stage!==s;S.stage=s;refreshHUD();save();
+  if(changed&&playing&&s!=="ended"&&s!=="prologue")sObjective()}
+function give(item){if(!S.inv[item]){S.inv[item]=true;toast("获得："+ITEMS[item]);
+  ({ledger:sPaper,letter:sPaper,photo:sPaper,pendant:sPendant,redkey:sKeyJingle,
+    recorder:sRecorder,fuse:sClick}[item]||sPickup)();
+  refreshHUD();save()}}
 function chapterCard(sub,title){
   $("chapSub").textContent=sub;$("chapTitle").textContent=title;
   var c=$("chapterCard");c.style.opacity=1;
@@ -6722,57 +7176,127 @@ function chapterCard(sub,title){
 function fadeTo(cb){var f=$("fade");f.style.opacity=1;
   setTimeout(function(){if(cb)cb();setTimeout(function(){f.style.opacity=0},120)},950)}
 function teleport(map,x,y,ang){S.map=map;S.px=x;S.py=y;if(ang!==undefined)S.ang=ang;save();refreshHUD()}
-/* lines: [说话人, 文本, 可选fx函数] */
+/* ---------- 非模态字幕系统 ----------
+   字幕不锁移动/视角/交互：容器 pointer-events:none，只有「继续」按钮可点；
+   多点触控按 pointerId 分路（摇杆/视角/继续互不干扰）。
+   每句按字数自动推进，点继续立即推进；新台词排队追加，不丢完成回调。 */
+var subTimer=0,subDur=0,subTotal=0,subIndex=0;
+function lineDuration(text){
+  return clamp(2.6+(text||"").length*.095,3.2,9);
+}
 function playLines(lines,done){
-  subQueue=lines.slice();subDone=done||null;showLine();
+  if(!lines||!lines.length){if(done)done();return}
+  var items=lines.slice();
+  if(done)items[items.length-1]._done=done;
+  if(subQueue&&subQueue.length){
+    subQueue=subQueue.concat(items);
+    subTotal+=items.length;
+    refreshSubCount();
+  }else{
+    subQueue=items;subTotal=items.length;subIndex=0;
+    showLine();
+  }
+}
+function refreshSubCount(){
+  var c=$("subCount");
+  if(c)c.textContent=subTotal>1?((subIndex+1)+"/"+subTotal):"";
 }
 function showLine(){
   if(!subQueue||!subQueue.length){
-    $("subtitle").classList.add("hidden");subQueue=null;
-    var d=subDone;subDone=null;if(d)d();return;
+    $("subtitle").classList.add("hidden");
+    document.body.classList.remove("sub-on");
+    subQueue=null;subTimer=0;subDur=0;subTotal=0;subIndex=0;
+    return;
   }
   var L=subQueue[0];
   $("subWho").textContent=L[0]||"";
   $("subText").textContent=L[1];
   $("subtitle").classList.remove("hidden");
-  if(L[2])L[2]();
+  document.body.classList.add("sub-on");
+  refreshSubCount();
+  subDur=lineDuration(L[1]);
+  subTimer=subDur;
+  var fill=$("subBarFill");
+  if(fill)fill.style.width="0%";
+  if(L[2]&&!L._fxDone){L._fxDone=true;L[2]()}
 }
-function advanceLine(){if(subQueue){subQueue.shift();showLine()}}
-$("subtitle").addEventListener("click",function(e){e.stopPropagation();audioInit();advanceLine()});
-function linesBusy(){return !!subQueue||cardOpen||sceneOpen}
+function advanceLine(manual){
+  if(!subQueue||!subQueue.length)return;
+  if(manual)sClick(.55);
+  var cur=subQueue.shift();
+  subIndex++;
+  var d=cur&&cur._done;
+  if(d)d();
+  showLine();
+}
+/* 继续按钮：pointerdown 立即推进，与按住摇杆的手指互不干扰 */
+$("subNext").addEventListener("pointerdown",function(e){
+  e.preventDefault();e.stopPropagation();
+  audioInit();advanceLine(true);
+  if(this.blur)this.blur();
+});
+/* 字幕自动推进（阅读卡/模态卡打开时暂停计时，关卡后继续） */
+function tickSubtitle(dt){
+  if(!subQueue||!playing||cardOpen||phoneOpen)return;
+  if(S.autoSub===false)return;
+  subTimer-=dt;
+  var fill=$("subBarFill");
+  if(fill&&subDur>0)
+    fill.style.width=clamp((1-subTimer/subDur)*100,0,100)+"%";
+  if(subTimer<=0)advanceLine(false);
+}
+/* 真正锁输入的只有：模态卡（选择/结局/暂停）、猫眼/衣柜演出、电话、记忆回放。
+   字幕与阅读卡不在此列——边走边看、边点继续。 */
+function inputLocked(){
+  return cardModal||sceneOpen||phoneOpen||!!(S.flags&&S.flags.memory);
+}
+function linesBusy(){return inputLocked()}
+/* ---------- 卡片：阅读卡非模态，选择/结局/暂停模态 ---------- */
 function showCard(opts){
   cardOpen=true;
+  cardModal=opts.modal!==false;
   $("cardTitle").textContent=opts.title||"";
   $("cardFrom").textContent=opts.from||"";
   $("cardBody").innerHTML=opts.body||"";
   $("cardExtra").innerHTML=opts.extra||"";
   var box=$("cardBtns");box.innerHTML="";
-  (opts.buttons||[{label:"收起"}]).forEach(function(b){
+  var btns=(opts.buttons||[{label:"收起"}]).slice();
+  if(!cardModal&&opts.minimizable!==false)
+    btns.push({label:"先收起",hint:"不影响走动，回来可再读"});
+  btns.forEach(function(b){
     var btn=document.createElement("button");
     btn.innerHTML=b.label+(b.hint?'<span class="hint">'+b.hint+"</span>":"");
     if(b.danger)btn.className="danger";
     btn.disabled=!!b.disabled;
-    btn.addEventListener("click",function(){audioInit();
+    btn.addEventListener("click",function(){audioInit();sClick(.8);
       if(!b.keepOpen)closeCard();
       if(b.fn)b.fn();});
     box.appendChild(btn);
   });
-  $("cardOv").classList.remove("hidden");
+  var ov=$("cardOv");
+  ov.classList.toggle("nonmodal",!cardModal);
+  ov.classList.remove("hidden");
+  ov.querySelector(".card").scrollTop=0;
 }
-function closeCard(){cardOpen=false;$("cardOv").classList.add("hidden")}
+function closeCard(){
+  cardOpen=false;cardModal=false;
+  var ov=$("cardOv");
+  ov.classList.add("hidden");ov.classList.remove("nonmodal");
+}
 /* ---------- 剧情动作 ---------- */
 function say(lines,done){playLines(lines,done)}
 var ACTIONS={
  mailbox:function(){
+   sMailbox();
    if(S.stage!=="mailbox"){
-     showCard({title:"404 号信箱",from:"锁头已经锈断",
+     showCard({modal:false,title:"404 号信箱",from:"锁头已经锈断",
        body:"信箱里只剩潮气，和一股淡淡的樟脑味。\n陈夏的信已经在你口袋里了。"});return;
    }
-   showCard({title:"一封鼓胀的信",from:"陈夏的字迹 · 邮戳停在三个月前",
+   showCard({modal:false,title:"一封鼓胀的信",from:"陈夏的字迹 · 邮戳停在三个月前",
      body:"哥：\n\n如果我没回来，别去四楼。\n\n档案馆的旧报表少了一个人。六个人，不是七个。可王奶奶说，那晚四楼还有个穿黄雨衣的小女孩。\n\n爸的工具箱里有一把红绳钥匙。我不知道它开哪扇门，但它一直在响。\n\n还有，如果你听见有人敲三下墙，别回答。除非你确定那是我。\n\n—— 信纸后面夹着一张被水汽泡皱的剪报：\n《永宁里 4 号楼昨夜失火，六人死亡，起火原因系老旧电线短路》\n陈国栋，男，38 岁，楼内电工，返回火场救人时遇难。",
      buttons:[{label:"把剪报折好，塞进口袋",fn:function(){
        give("letter");
-       say([["","大堂墙上的老式对讲机「滋啦」响了一声。",function(){sStatic(1)}],
+       say([["","大堂墙上的老式对讲机「滋啦」响了一声。",function(){sIntercom()}],
             ["对讲机","陈屿……",function(){sStatic(.5)}],
             ["对讲机","上四楼……他在一楼跟着你。",function(){S.flags.zhouLobby=true;sHeartbeat()}],
             ["陈屿","（猛地回头——楼梯口站着一个披墨绿色雨衣的老人，手里拎着一串钥匙，裤脚全是泥。）"]],
@@ -6784,13 +7308,13 @@ var ACTIONS={
    say([["周德海","这楼封了，谁让你进来的？"],
         ["陈屿","我妹妹三个月前来过这里。陈夏，住 404 的。"],
         ["周德海","（他脸上的不耐烦僵了一下）没见过。楼里早没人了。你赶紧走，回南天，老楼漏电。"],
-        ["","他转身往楼梯下走，脚步却比进来时快得多。",function(){S.flags.zhouLobby=false;sDoor()}],
+        ["","他转身往楼梯下走，脚步却比进来时快得多。",function(){S.flags.zhouLobby=false;sRaincoat(-.4,.06);sStairs()}],
         ["陈屿","（周主任……二十年了，你还是怕这栋楼。）"]],
        function(){setStage("fuse_find")});
  },
  fuseGet:function(){
    if(S.stage==="fuse_find"){
-     give("fuse");
+     sToolbox();give("fuse");
      say([["","配电间的工具箱里，躺着一只被拔下来的保险丝。4F 的。"],
           ["陈屿","（有人故意断了四楼的电。）"]],
          function(){setStage("fuse_install")});
@@ -6799,7 +7323,7 @@ var ACTIONS={
  },
  fuseBox:function(){
    if(S.stage==="fuse_install"){
-     sClunk();
+     sFuseSpark();
      say([["","保险丝按回原位。你推上总闸。",function(){S.power=true;save()}],
           ["","头顶的白炽灯一盏接一盏亮起来，又灭，又亮。",function(){sStatic(.8)}],
           ["对讲机","哥，上四楼。别碰新砌的那面墙。",function(){sStatic(.6);sSting()}],
@@ -6815,7 +7339,7 @@ var ACTIONS={
    if(stageIdx()<stageIdx("stairs_up")){
      say([["","楼梯间黑得像一口井。四楼没有电，上去也什么都看不见。"]]);return;
    }
-   fadeTo(function(){
+   sStairs();fadeTo(function(){
      teleport("floor4",2.3,7.5,0);
      if(S.stage==="stairs_up"){setStage("to404");chapterCard("第 二 章","四楼 · 多出来的门")}
    });
@@ -6828,7 +7352,7 @@ var ACTIONS={
    }})},
  toolbox404:function(){
    if(S.stage==="toolbox"){
-     give("redkey");give("recorder");
+     sToolbox();give("redkey");give("recorder");
      say([["","父亲的工作台靠窗摆着。拉开工具箱——一把缠着红绳的钥匙，齿口磨得发亮。"],
           ["","工具箱最底下，还有一只小小的录音笔。"],
           ["陈屿","（红绳钥匙……夏夏说，它一直在响。）"]],
@@ -6837,13 +7361,14 @@ var ACTIONS={
    else say([["","工具箱里只剩一截烧断的保险丝，和一本被水泡软的笔记本。"]]);
  },
  recorder:function(){
+   sRecorder();
    if(S.stage!=="recorder"){say([["录音笔","（滋滋……）哥，如果三天后我没联系你，别来。除非你也听见敲墙声。",function(){sStatic(.6)}]]);return}
    say([["录音笔","哥，我现在在 404。档案馆的旧报表里，2006 年 4 月 17 日的火灾，死亡六人，名单上没有孩子。",function(){sStatic(.5)}],
         ["录音笔","可我昨天去问了王奶奶。她说那晚她听见四楼有小孩在哭，穿黄雨衣，住在走廊尽头。"],
         ["录音笔","我问过周德海，他说那间是管道间，早就封死了。可管道间为什么要从外面锁？"],
         ["录音笔","哥，如果三天后我没联系你，别来。除非你也听见敲墙声。",function(){sStatic(.8)}],
         ["","门外传来一阵极轻的声音。啪嗒。啪嗒。像湿透的塑料雨衣擦过地面。",
-          function(){noiseHit(.2,700,.1);setTimeout(function(){noiseHit(.2,620,.1)},650);sHeartbeat()}],
+          function(){sRaincoat(.35,.09);sHeartbeat(.8)}],
         ["陈屿","（……去看猫眼。）"]],
        function(){setStage("peephole")});
  },
@@ -6864,12 +7389,13 @@ var ACTIONS={
           ["","藤椅、老式台扇、一只掉了漆的铁皮饼干盒。陈设还保持着原样。"]],
          function(){setStage("tin")});
    }},function(){
-     if(stageIdx()<stageIdx("to403")){say([["","403 的门锁着。门缝底下，有水慢慢渗出来。"]]);return false}
+     if(stageIdx()<stageIdx("to403")){sLocked();say([["","403 的门锁着。门缝底下，有水慢慢渗出来。"]]);return false}
      return true;
    })},
  tin:function(){
+   sTin();
    if(S.stage!=="tin"){say([["","饼干盒空了。盒盖内侧，有一道小小的湿手印。"]]);return}
-   showCard({title:"铁皮饼干盒",from:"一张母女合照 · 一封没有寄出的信",
+   showCard({modal:false,title:"铁皮饼干盒",from:"一张母女合照 · 一封没有寄出的信",
      body:"照片上的女人穿着清洁工制服，怀里抱着一个穿黄雨衣的小女孩。背面写着：苏芹，小满，2005 年春。\n\n信纸已经发脆，字迹歪歪斜斜：\n\n「小芹说她命苦，男人跑了，一个人带着小满。周主任让她们住在四楼走廊尽头的储物间，不登记，不收房租，只让小满别出声。\n\n那孩子怕黑，总穿件黄雨衣。小芹上班时，周主任就从外面上锁，说免得她乱跑。\n\n我劝过小芹搬走。她说再攒一点钱。小满总问我：王奶奶，我妈妈什么时候回来？\n\n我该怎么告诉她，那扇门再也没打开过。」",
      buttons:[{label:"把信折好",fn:function(){
        give("photo");
@@ -6882,21 +7408,21 @@ var ACTIONS={
  },
  wardrobe:function(){
    if(S.stage!=="hide"){say([["","衣柜门上，留着一只小小的湿手印。还没干。"]]);return}
-   stageWardrobe(0);
+   sWardrobe();stageWardrobe(0);
    say([["","你拉开衣柜门钻进去，只留一条缝。哼唱声越来越近。"],
         ["","脚步声在 403 门口停下。啪嗒。黄雨衣的下摆从门缝下扫过。哼唱声停了。",
-          function(){stagePeephole(1);noiseHit(.25,650,.12)}],
+          function(){stagePeephole(1);sRaincoat(0,.1)}],
         ["","衣柜前的地砖上，出现了一双湿脚印。脚尖对着柜门。你咬住手背，不敢呼吸。",
           function(){stageWardrobe(2);sHeartbeat()}],
         ["","咚。咚。咚。三下敲门声，落在衣柜门上。",
           function(){stageWardrobe(3);sKnock(3)}],
         ["小满","哥哥。你看见我妈妈了吗？"],
         ["","几秒钟后，湿脚印转身离开。哼唱声重新响起，渐渐远了。",
-          function(){stopRhyme();stageWardrobe(0)}],
+          function(){stopRhyme();sRaincoat(-.5,.055);stageWardrobe(0)}],
         ["","你从衣柜里出来，后背的衣服已经湿透。柜门上留着一只小小的湿手印。"]],
        function(){endScene();S.flags.cabinetFallen=true;S.flags.storageRevealed=true;
          setStage("corridor_end");
-         say([["","走廊尽头传来一声闷响——有什么东西倒下了。",function(){sClunk();vibrate(90)}]])});
+         say([["","走廊尽头传来一声闷响——有什么东西倒下了。",function(){vibrate(90)}]])});
  },
  storageDoor:function(){
    var st=S.stage;
@@ -6905,6 +7431,7 @@ var ACTIONS={
           ["","墙面鼓起一道门形的裂缝，水从缝里不断渗出来。裂缝后面嵌着一扇很矮的木门，门上用褪色的白漆写着一个字——储。"]],
          function(){setStage("try_door")});
    }else if(st==="try_door"){
+     sKeyTurn();
      say([["","你掏出红绳钥匙。钥匙插进锁孔，严丝合缝。"],
           ["陈夏","哥……别一个人开门。",function(){sStatic(.4);sHeartbeat()}],
           ["","门板被从里面轻轻拍了一下。"],
@@ -6914,9 +7441,9 @@ var ACTIONS={
      say([["陈夏","先去看配电间。那一层……不是给活人看的。",function(){sStatic(.4)}]]);
    }else if(st==="duty_items"||st==="final_door"||st==="storage"){
      say([["","矮门前，白炽灯亮着。门后传来三下敲击，很轻，像是在确认你还在。",
-           function(){sKnock(3)}],
+           function(){sKnock(3,spatialPan(20.5,7.5),.8)}],
           ["小满","哥哥。"],
-          ["","你拧动红绳钥匙。锁芯发出干涩的响声，门开了。",function(){sDoor()}]],
+          ["","你拧动红绳钥匙。锁芯发出干涩的响声，门开了。",function(){sKeyTurn();sDoor(true)}]],
          function(){
            S.flags.chuOpen=true;teleport("storage",3.5,4.3,-Math.PI/2);
            setStage("storage");chapterCard("第 四 章","储物间 · 小满");
@@ -6932,10 +7459,10 @@ var ACTIONS={
  stairsFloor4:function(){
    var st=S.stage;
    if(st==="half_switch"){
-     fadeTo(function(){teleport("half",4.5,4.1,-Math.PI/2);
+     sStairs();fadeTo(function(){teleport("half",4.5,4.1,-Math.PI/2);
        chapterCard("第 三 章","楼梯间 · 那一夜")});
    }else if(st==="duty_items"||st==="final_door"){
-     fadeTo(function(){teleport("duty",5.5,5.2,-Math.PI/2)});
+     sStairs();fadeTo(function(){teleport("duty",5.5,5.2,-Math.PI/2)});
    }else if(st==="storage"){
      say([["","矮门在身后。先面对她。"]]);
    }else{
@@ -6949,15 +7476,15 @@ var ACTIONS={
    say([["","半层的配电间，门没锁，里面全是潮湿的灰尘。墙上有一排老式闸刀，最边上贴着一张手写标签：4F 储。"],
         ["","你的手指按上去时，整栋楼安静了。雨声停了，电流的杂音也消失了。",function(){stopRhyme()}],
         ["","你推下闸刀。灯光瞬间变成暗红色。",function(){
-            sClunk();S.flags.memory=true;S.flags.memCast=0;
+            sSwitchHeavy();sFireWhoosh();S.flags.memory=true;S.flags.memCast=0;
             teleport("floor4",2.4,7.5,0);setStage("memory");vibrate(160)}],
-        ["苏芹","小满——！",function(){S.flags.memCast=1;sSting()}],
+        ["苏芹","小满——！",function(){S.flags.memCast=1;sSting();sGlass()}],
         ["","楼道不再是 2026 年的样子。404 的门敞着，浓烟正从里面往外翻。十四岁的你蹲在门边，怀里死死攥着一把缠红绳的钥匙。"],
         ["陈国栋","带小屿下去！",function(){S.flags.memCast=2}],
         ["陈国栋","（他看见少年手里的钥匙，压低声音）里面是不是有人？"],
         ["","少年点头，眼泪和鼻涕糊了一脸。父亲看了一眼走廊尽头，把他往楼梯口推。"],
         ["陈国栋","去楼下找消防员。爸爸去开门。"],
-        ["少年陈屿","你等着！我去找人！",function(){sKnock(3)}],
+        ["少年陈屿","你等着！我去找人！",function(){sKnock(3,0,.55)}],
         ["","门里传来微弱的敲击声。三下。然后他跑了。",function(){S.flags.memCast=4}],
         ["周德海","那间是管道间，里面没人！钥匙早丢了！先救 404！"],
         ["","苏芹从楼下疯了一样冲上来，清洁工制服，一只鞋跑掉了，手里攥着一个铜挂坠。她推开周德海，往四楼冲，嘴里一直喊着小满。",
@@ -6982,16 +7509,16 @@ var ACTIONS={
                   function(){rhymeLoop(.055);sHeartbeat()}],
                 ["童谣","落雨大，水浸街……"],
                 ["","周德海脸色刷白，猛地站起来，撞翻了垃圾桶。他看也没看你一眼，拉开后门逃进了雨里。",
-                  function(){S.flags.zhouDuty=false;sClunk();setTimeout(stopRhyme,2600)}],
+                  function(){S.flags.zhouDuty=false;sClunk();sRaincoat(.5,.08);sDoor(true);setTimeout(stopRhyme,2600)}],
                 ["","几页没有烧完的账本散在地上。地上还有一枚被踩裂的铜挂坠。"]],
                function(){setStage("duty_items")});
          });
        });
  },
- halfExit:function(){fadeTo(function(){teleport("floor4",2.3,7.5,0)})},
+ halfExit:function(){sStairs();fadeTo(function(){teleport("floor4",2.3,7.5,0)})},
  dutyExit:function(){
    if(S.stage==="duty_talk"){say([["","先问清楚。"]]);return}
-   fadeTo(function(){teleport("floor4",2.3,7.5,0);refreshHUD()});
+   sStairs();fadeTo(function(){teleport("floor4",2.3,7.5,0);refreshHUD()});
  },
  ledger:function(){
    if(S.inv.ledger)return;
@@ -7006,7 +7533,7 @@ var ACTIONS={
        checkDutyItems);
  },
  storageExit:function(){
-   fadeTo(function(){S.flags.chuOpen=false;teleport("floor4",19.6,7.5,Math.PI);
+   sDoor(false);fadeTo(function(){S.flags.chuOpen=false;teleport("floor4",19.6,7.5,Math.PI);
      if(S.stage==="storage")setStage(S.inv.ledger&&S.inv.pendant?"final_door":"duty_items");
      refreshHUD()});
  },
@@ -7016,7 +7543,7 @@ var ACTIONS={
    if(!S.inv.pendant)miss.push("铜挂坠");
    if(!S.inv.ledger)miss.push("账本残页");
    S.flags.xiaomanTurned=true;
-   showCard({title:"小满",from:"兜帽下是一张六七岁孩子的脸，干净得像从来没被火燎过",
+   showCard({modal:true,title:"小满",from:"兜帽下是一张六七岁孩子的脸，干净得像从来没被火燎过",
      body:"「你是来带她走的吗？」\n\n陈夏靠墙蜷在她身后，脸色苍白，胸口随着呼吸起伏。",
      buttons:[
        {label:"叫出她的名字，出示铜挂坠",
@@ -7031,7 +7558,7 @@ var ACTIONS={
    say([["","陈夏靠墙蜷着，手腕上系着一截褪色的红绳。她的呼吸很轻，但还在。"],
         ["小满","她陪了我很久了。"]]);
  },
- flavor:function(text){return function(){say([["",text]])}}
+ flavor:function(text){return function(){sClick(.6);say([["",text]])}}
 };
 function checkDutyItems(){
   if(S.inv.ledger&&S.inv.pendant&&S.stage==="duty_items"){
@@ -7041,12 +7568,13 @@ function checkDutyItems(){
 }
 function toggleDoor(map,x,y,onOpen,canOpen){
   var key=map+":"+x+","+y;
-  if(S.doors[key]){S.doors[key]=false;sDoor();save();return}
+  if(S.doors[key]){S.doors[key]=false;sDoor(false);save();return}
   if(canOpen&&!canOpen())return;
-  S.doors[key]=true;sDoor();save();
+  S.doors[key]=true;sDoor(true);save();
   if(onOpen)onOpen();
 }
 function chooseTrue(){
+  endingSeq=true;sPendant();
   say([["陈屿","你叫什么名字？"],
        ["小满","妈妈叫我小满。"],
        ["陈屿","苏小满。你姓苏。你妈妈叫苏芹。"],
@@ -7069,16 +7597,19 @@ function chooseTrue(){
       function(){ending(true)});
 }
 function chooseBad(){
+  endingSeq=true;
   say([["","你一把拽起陈夏，往外跑。"],
        ["小满","你也要把她带走吗？那谁陪我？",function(){sHeartbeat()}],
        ["","你跨出门槛的瞬间，怀里的人忽然轻了。你低头，只抱着一件湿透的黄雨衣。",
          function(){S.flags.xiaomanGone=true;vibrate([180,60,240])}],
        ["","真正的陈夏还坐在储物间里，抬起脸，对你露出一个陌生的笑。"],
        ["陈夏","哥，你终于来了。",function(){sSting()}],
-       ["","矮门在身后合上。",function(){S.flags.badDoor=true;sClunk();shakeT=.6}]],
+       ["","矮门在身后合上。",function(){S.flags.badDoor=true;sDoor(false);sClunk();shakeT=.6}]],
       function(){fadeTo(function(){ending(false)})});
 }
 function ending(isTrue){
+  endingSeq=false;heartLevel=0;
+  if(isTrue)sDawn();else setTimeout(sPhoneBuzz,900);
   S.stage="ended";
   if(isTrue)S.endings.true=true;else S.endings.bad=true;
   save();refreshHomeMarks();
@@ -7098,7 +7629,7 @@ function endingButtons(){
   return [
     {label:"读档到选择前",hint:"回到储物间，换一个选择",fn:function(){
       if(S.choiceSnap){var ends=S.endings;S=JSON.parse(JSON.stringify(S.choiceSnap));
-        S.endings=ends;S.flags.dawn=false;S.flags.xiaomanGone=false;S.flags.suqinHere=false;S.flags.badDoor=false;dawnT=0;
+        S.endings=ends;endingSeq=false;S.flags.dawn=false;S.flags.xiaomanGone=false;S.flags.suqinHere=false;S.flags.badDoor=false;dawnT=0;
         save();enterGame();refreshHUD();
         say([["小满","你是来带她走的吗？"]]);}}},
     {label:"重新开始",fn:function(){confirmNew()}},
@@ -7159,7 +7690,8 @@ function interactables(){
 var currentInteract=null;
 function updatePrompt(){
   var p=$("prompt");
-  if(!playing||linesBusy()){p.classList.add("hidden");currentInteract=null;return}
+  if(!playing||inputLocked()){p.classList.add("hidden");currentInteract=null;
+    $("actBtn").textContent=subQueue?"继续":"交互";return}
   var best=null,bestScore=1e9;
   interactables().forEach(function(it){
     var dx=it.x-S.px,dy=it.y-S.py,d=Math.hypot(dx,dy);
@@ -7173,28 +7705,34 @@ function updatePrompt(){
   currentInteract=best;
   if(best){p.textContent=best.label+"　[E]";p.classList.remove("hidden");
     $("actBtn").textContent="交互";}
-  else p.classList.add("hidden");
+  else{p.classList.add("hidden");
+    $("actBtn").textContent=subQueue?"继续":"交互";}
 }
 function doInteract(){
   audioInit();
-  if(subQueue){advanceLine();return}
-  if(cardOpen||sceneOpen||!playing)return;
-  if(currentInteract)currentInteract.fn();
+  if(!playing||cardModal||sceneOpen||phoneOpen||(S.flags&&S.flags.memory))return;
+  /* 有可交互物时优先交互（字幕照常挂着）；没有时交互键兼作继续 */
+  if(currentInteract&&!endingSeq){
+    if(currentInteract.id==="intercom")sIntercom();
+    currentInteract.fn();
+  }
+  else if(subQueue)advanceLine(true);
 }
-
 
 /* ---------- 输入 ---------- */
 var keys={},joyVec={x:0,y:0},stepAlt=false,stepAcc=0;
 window.addEventListener("keydown",function(e){
   keys[e.key.toLowerCase()]=true;
-  if(e.key===" "||e.key==="Enter"){if(subQueue){e.preventDefault();advanceLine()}}
-  if(e.key.toLowerCase()==="e")doInteract();
-  if(e.key.toLowerCase()==="f")toggleFlash();
-  if(e.key==="Escape"&&playing&&!cardOpen)openPause();
+  if((e.key===" "||e.key==="Enter")&&subQueue&&!e.repeat){
+    e.preventDefault();audioInit();advanceLine(true);
+  }
+  if(e.key.toLowerCase()==="e"&&!e.repeat)doInteract();
+  if(e.key.toLowerCase()==="f"&&!e.repeat)toggleFlash();
+  if(e.key==="Escape"&&playing&&!cardModal)openPause();
 });
 window.addEventListener("keyup",function(e){keys[e.key.toLowerCase()]=false});
 function toggleFlash(){if(!playing)return;S.flashOn=!S.flashOn;
-  tone(S.flashOn?1400:900,.05,"square",.03);toast(S.flashOn?"手电亮了":"手电关了");save()}
+  audioInit();sFlash(S.flashOn);toast(S.flashOn?"手电亮了":"手电关了");save()}
 /* 鼠标/触摸拖动转视角（右半屏），含俯仰 */
 var dragId=null,dragX=0,dragY=0;
 var cv=$("game");
@@ -7204,7 +7742,8 @@ cv.addEventListener("pointerdown",function(e){
   dragId=e.pointerId;dragX=e.clientX;dragY=e.clientY;
 });
 window.addEventListener("pointermove",function(e){
-  if(document.pointerLockElement===cv&&playing&&!linesBusy()){
+  var lookLocked=cardModal||sceneOpen||phoneOpen;
+  if(document.pointerLockElement===cv&&playing&&!lookLocked){
     S.ang+=e.movementX*.0026;
     pitch=clamp(pitch-e.movementY*.0024,-1.05,1.05);
     return;
@@ -7212,12 +7751,13 @@ window.addEventListener("pointermove",function(e){
   if(e.pointerId!==dragId||!playing)return;
   var dx=e.clientX-dragX,dy=e.clientY-dragY;
   dragX=e.clientX;dragY=e.clientY;
-  if(!linesBusy()||S.flags.memory){
+  if(!lookLocked){
     S.ang+=dx*.0052;
     pitch=clamp(pitch-dy*.0042,-1.05,1.05);
   }
 });
 window.addEventListener("pointerup",function(e){if(e.pointerId===dragId)dragId=null});
+window.addEventListener("pointercancel",function(e){if(e.pointerId===dragId)dragId=null});
 cv.addEventListener("dblclick",function(){
   if(playing&&cv.requestPointerLock)cv.requestPointerLock();
 });
@@ -7239,9 +7779,12 @@ function joyEnd(e){if(e.pointerId===joyId){joyId=null;joyVec.x=0;joyVec.y=0;
   knob.style.transform="translate(0,0)"}}
 joyEl.addEventListener("pointerup",joyEnd);
 joyEl.addEventListener("pointercancel",joyEnd);
-$("actBtn").addEventListener("click",function(e){e.stopPropagation();doInteract()});
-$("lightBtn").addEventListener("click",function(e){e.stopPropagation();audioInit();toggleFlash()});
-$("pauseBtn").addEventListener("click",function(e){e.stopPropagation();audioInit();openPause()});
+$("actBtn").addEventListener("pointerdown",function(e){
+  e.preventDefault();e.stopPropagation();doInteract()});
+$("lightBtn").addEventListener("pointerdown",function(e){
+  e.preventDefault();e.stopPropagation();audioInit();toggleFlash()});
+$("pauseBtn").addEventListener("pointerdown",function(e){
+  e.preventDefault();e.stopPropagation();audioInit();openPause()});
 
 /* ---------- 主循环 ---------- */
 var lastT=0,saveAcc=0,fpsAcc=0,fpsN=0,fpsTime=0,autoDegraded=false;
@@ -7256,7 +7799,7 @@ function loop(now){
     if(playing&&!homeVisible()){
       S.playSec+=dt;saveAcc+=dt;
       if(saveAcc>4){saveAcc=0;save()}
-      var locked=linesBusy()||S.flags.memory;
+      var locked=inputLocked();
       var mx=0,my=0,moving=false;
       if(!locked){
         var fwd=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0)-joyVec.y;
@@ -7268,7 +7811,7 @@ function loop(now){
         my=(Math.sin(S.ang)*fwd+Math.cos(S.ang)*str)*sp*dt;
         var mag=Math.hypot(fwd,str);
         if(mag>.12){moving=true;bobT+=dt*6.4;stepAcc+=dt*mag;
-          if(stepAcc>.42){stepAcc=0;stepAlt=!stepAlt;sStep(stepAlt)}}
+          if(stepAcc>.42){stepAcc=0;stepAlt=!stepAlt;sStep(stepAlt,surfaceAt(),mag)}}
       }
       if(!moving)bobT*=.82;
       if(mx||my){
@@ -7277,6 +7820,8 @@ function loop(now){
       }
       updatePrompt();
     }
+    tickSubtitle(dt);
+    tickAudio(dt,t);
     syncScene(dt,t);
     updateCamera(dt,t);
     var frameGap=renderLow?50:(homeVisible()?84:30);
@@ -7314,30 +7859,34 @@ function refreshHomeMarks(){
 }
 function goHome(){
   playing=false;stopRhyme();closeCard();endScene();
-  $("subtitle").classList.add("hidden");subQueue=null;
+  phoneOpen=false;endingSeq=false;heartLevel=0;
+  $("phoneOv").classList.add("hidden");
+  $("subtitle").classList.add("hidden");subQueue=null;subTimer=0;
+  document.body.classList.remove("sub-on");
   $("hud").classList.add("hidden");$("home").classList.remove("hidden");
   refreshHomeMarks();
 }
 function enterGame(){
+  phoneOpen=false;endingSeq=false;
   $("home").classList.add("hidden");$("phoneOv").classList.add("hidden");
   $("hud").classList.remove("hidden");playing=true;resize3D();refreshHUD();
 }
 function startPrologue(){
   $("home").classList.add("hidden");$("hud").classList.remove("hidden");
-  playing=true;resize3D();refreshHUD();
+  playing=true;phoneOpen=true;resize3D();refreshHUD();
   $("phoneOv").classList.remove("hidden");
   chapterCard("序 章","23:47 的来电");
   setTimeout(function(){sPhoneBuzz()},600);
 }
 $("answerBtn").addEventListener("click",function(){
-  audioInit();$("phoneOv").classList.add("hidden");
+  audioInit();sClick(1);phoneOpen=false;$("phoneOv").classList.add("hidden");
   say([["","临江市的四月，连天花板都在出汗。除湿机低沉地嗡鸣，墙上挂历停在三个月前。"],
        ["","妹妹陈夏失踪三个月。报警、寻人启事、工地和档案馆之间来回跑，得到的只有一句「暂无线索」。"],
        ["","听筒里没有呼吸声，只有雨点打在铁皮雨棚上的声音。过了很久，传来一个很轻的女声。"],
        ["陈夏？","哥，四楼停电了……你带手电来。"],
        ["陈屿","夏夏？你在哪儿？"],
        ["","对面安静了一瞬。接着，墙里传来三下闷响。咚。咚。咚。",
-         function(){sKnock(3);shakeT=.5}],
+         function(){sKnock(3,-.35,.9);shakeT=.5}],
        ["陈夏？","别走新砌的那面墙。门后面……有人在等。",function(){sStatic(.7)}],
        ["","电话断了。你带上父亲留下的旧手电，出了门。"]],
       function(){
@@ -7362,11 +7911,13 @@ function confirmNew(){
 function newGame(){
   var keep=loadSave()||S;
   S=freshState(keep);save();closeCard();stopRhyme();
+  subQueue=null;endingSeq=false;heartLevel=0;
+  $("subtitle").classList.add("hidden");document.body.classList.remove("sub-on");
   startPrologue();
 }
-$("newBtn").addEventListener("click",function(){audioInit();confirmNew()});
+$("newBtn").addEventListener("click",function(){audioInit();sClick();confirmNew()});
 $("continueBtn").addEventListener("click",function(){
-  audioInit();
+  audioInit();sClick();applyVolumes();
   var sv=loadSave();if(!sv)return;S=sv;
   if(S.stage==="prologue"){startPrologue();return}
   if(S.stage==="memory"||S.flags.memory){
@@ -7377,18 +7928,24 @@ $("continueBtn").addEventListener("click",function(){
   toast(MAPS[S.map].name);
 });
 $("howBtn").addEventListener("click",function(){
+  audioInit();sClick();
   showCard({title:"操作说明",from:"无战斗 · 探索与倾听",
-    body:"手机：左下虚拟摇杆移动，右半屏拖动转视角，右下按钮交互，「手电」开关手电。\n\n电脑：WASD 移动，鼠标拖动或方向键转头（双击画面锁定指针），E 交互，F 手电，空格推进字幕，Esc 暂停。\n\n跟着左上角的目标走。关键物品没拿齐时，储物间的选择会告诉你缺什么——可以回头去拿，真结局和坏结局都可达。\n\n进度自动存档在本机浏览器。卡顿时可在暂停页把画质切到「低」。建议戴耳机：敲墙声、童谣和对讲机，都藏在声音里。",
+    body:"手机：左下虚拟摇杆移动，右半屏拖动转视角，右下按钮交互，「手电」开关手电。\n\n电脑：WASD 移动，鼠标拖动或方向键转头（双击画面锁定指针），E 交互，F 手电，空格推进字幕，Esc 暂停。\n\n字幕和信件不挡操控：边走边看，一只手按着摇杆，另一只手点「继续」就行；字幕也会按字数自动推进（暂停页可关）。读信时照样能走动，不想看先收起，回来再读。\n\n跟着左上角的目标走。关键物品没拿齐时，储物间的选择会告诉你缺什么——可以回头去拿，真结局和坏结局都可达。\n\n进度自动存档在本机浏览器。暂停页可调总音量/环境/音效，卡顿时把画质切到「低」。建议戴耳机：敲墙声、童谣和对讲机，都藏在声音里。",
     buttons:[{label:"知道了"}]});
 });
 function openPause(){
-  if(!playing||cardOpen)return;
+  if(!playing||cardModal)return;
+  if(cardOpen)closeCard();
   var inv=Object.keys(ITEMS).filter(function(k){return S.inv[k]})
     .map(function(k){return "<b>"+ITEMS[k]+"</b>"}).join("　·　")||"（空）";
   showCard({title:"暂停",from:MAPS[S.map].name,
     body:"当前目标："+objectiveText()+"\n\n物品：\n",
     extra:'<div class="invList">'+inv+'</div>'+
       '<div class="pauseRow"><span>声音</span><button id="tgSound">'+(S.sound?"开":"关")+'</button></div>'+
+      '<div class="pauseRow"><span>总音量</span><input type="range" id="volMaster" min="0" max="100" value="'+volOf("volMaster",90)+'"><span class="volVal" id="volMasterVal">'+volOf("volMaster",90)+'</span></div>'+
+      '<div class="pauseRow"><span>环境音</span><input type="range" id="volAmb" min="0" max="100" value="'+volOf("volAmb",80)+'"><span class="volVal" id="volAmbVal">'+volOf("volAmb",80)+'</span></div>'+
+      '<div class="pauseRow"><span>音效</span><input type="range" id="volSfx" min="0" max="100" value="'+volOf("volSfx",100)+'"><span class="volVal" id="volSfxVal">'+volOf("volSfx",100)+'</span></div>'+
+      '<div class="pauseRow"><span>字幕自动推进</span><button id="tgAutoSub">'+(S.autoSub===false?"关":"开")+'</button></div>'+
       '<div class="pauseRow"><span>震动</span><button id="tgVib">'+(S.vib?"开":"关")+'</button></div>'+
       '<div class="pauseRow"><span>画质</span><button id="tgQuality">'+(S.quality==="low"?"低":"高")+'</button></div>',
     buttons:[
@@ -7397,7 +7954,18 @@ function openPause(){
     ]});
   var ts=$("tgSound"),tv=$("tgVib");
   if(ts)ts.addEventListener("click",function(){S.sound=!S.sound;
-    ts.textContent=S.sound?"开":"关";if(master)master.gain.value=S.sound?.9:0;save()});
+    ts.textContent=S.sound?"开":"关";applyVolumes();save();if(S.sound)sClick()});
+  ["volMaster","volAmb","volSfx"].forEach(function(k){
+    var el=$(k);if(!el)return;
+    el.addEventListener("input",function(){
+      S[k]=+el.value;$(k+"Val").textContent=el.value;applyVolumes();save()});
+    el.addEventListener("change",function(){
+      if(k==="volAmb")sDrip(0,1);else sClick()});
+  });
+  var ta=$("tgAutoSub");
+  if(ta)ta.addEventListener("click",function(){
+    S.autoSub=S.autoSub===false?true:false;
+    ta.textContent=S.autoSub?"开":"关";sClick(.7);save()});
   if(tv)tv.addEventListener("click",function(){S.vib=!S.vib;
     tv.textContent=S.vib?"开":"关";if(S.vib)vibrate(60);save()});
   var tq=$("tgQuality");
@@ -7421,6 +7989,12 @@ window.HN={get S(){return S},set S(v){S=v},ACTIONS:ACTIONS,
   chooseTrue:chooseTrue,chooseBad:chooseBad,save:save,teleport:teleport,
   enterGame:enterGame,stagePeephole:stagePeephole,stageWardrobe:stageWardrobe,
   endScene:endScene,applyQuality:applyQuality,FIG:FIG,PROP:PROP,stepTweens:stepTweens,
+  say:say,playLines:playLines,showCard:showCard,doInteract:doInteract,
+  inputLocked:inputLocked,surfaceAt:surfaceAt,applyVolumes:applyVolumes,
+  audioInit:audioInit,openPause:openPause,
+  subState:function(){return {queue:subQueue?subQueue.length:0,index:subIndex,
+    total:subTotal,timer:subTimer,cardOpen:cardOpen,cardModal:cardModal,
+    sceneOpen:sceneOpen,endingSeq:endingSeq}},
   flush:function(){var guard=0;while(subQueue&&guard++<300)advanceLine()}};
 </script>
 </body>
