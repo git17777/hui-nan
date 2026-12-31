@@ -5342,7 +5342,7 @@ function sStep(alt,surface,mag){
 }
 /* ---------- 恐怖事件 ---------- */
 function sKnock(n,pan,vol){
-  n=n||3;pan=pan||0;vol=vol||1;
+  n=n||3;pan=pan||0;vol=vol||1;knockFear=1;
   for(var i=0;i<n;i++){
     var d=i*.62;
     tone(70,.4,"sine",.46*vol,40,d,{pan:pan,verb:.6});
@@ -6852,6 +6852,7 @@ function init3D(){
   /* 其余三张图懒建：首次进入或空闲时，避免首屏阻塞 */
   setTimeout(function(){ensureDressed("half");ensureDressed("duty");ensureDressed("storage")},900);
   buildParticles();
+  buildViewmodel();
   applyQuality(S.quality||"high",true);
   /* 软件渲染/极低端设备自动降画质，保证能玩 */
   try{
@@ -6902,8 +6903,365 @@ function applyQuality(q,silent){
   scene.traverse(function(o){
     if(o.material){(Array.isArray(o.material)?o.material:[o.material]).forEach(function(m){
       m.needsUpdate=true})}});
+  if(vmKey)vmKey.castShadow=(q!=="low");
+  if(vmScene)vmScene.traverse(function(o){
+    if(o.material){(Array.isArray(o.material)?o.material:[o.material]).forEach(function(m){
+      m.needsUpdate=true})}});
   resize3D();
   if(!silent)save();
+}
+
+/* ---------- 第一人称手部 viewmodel（独立场景叠加渲染） ----------
+   右手握父亲的旧手电：手指逐节弯曲绕筒身、拇指搭开关、袖口从右下伸入。
+   独立场景 + 清深度后叠加，不穿墙、不被场景遮挡；低画质保留模型只关阴影。 */
+var vmScene=null,vmCamera=null,vmRoot=null,vmGrip=null,vmThumb=null,vmSwitch=null;
+var vmLensMat=null,vmBulbMat=null,vmGlow=null,vmSpill=null,vmKey=null,vmHemi=null,vmRim=null;
+var vmCone=null,vmConeMat=null,vmMoveTarget=0,knockFear=0;
+var vmState={move:0,stepPhase:0,lagX:0,lagY:0,lagRoll:0,prevAng:null,prevPitch:0,
+  press:0,reach:0,lift:0,lower:0,drop:0,fear:0,glow:0,visible:false,
+  base:{x:0,y:0,z:0,scale:1},offset:{x:0,y:0,z:0}};
+function vmCanvasTex(w,h,fn,rx,ry){
+  var t=new THREE.CanvasTexture(mkCanvas(w,h,fn));
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx||1,ry||1);
+  t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t;
+}
+function vmBall(parent,x,y,z,r,mat,sx,sy,sz,rx,ry,rz){
+  var m=new THREE.Mesh(new THREE.SphereGeometry(r,26,20),mat);
+  m.position.set(x,y,z);m.scale.set(sx||1,sy||1,sz||1);
+  m.rotation.set(rx||0,ry||0,rz||0);
+  m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;
+}
+function vmLimb(parent,p1,p2,r1,r2,mat,seg){
+  var a=new THREE.Vector3(p1[0],p1[1],p1[2]),b=new THREE.Vector3(p2[0],p2[1],p2[2]);
+  var dir=b.clone().sub(a),len=dir.length();
+  var m=new THREE.Mesh(new THREE.CylinderGeometry(r2,r1,len,seg||22),mat);
+  m.position.copy(a).add(b).multiplyScalar(.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize());
+  m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;
+}
+function vmCapsule(parent,p1,p2,r,mat){
+  var a=new THREE.Vector3(p1[0],p1[1],p1[2]),b=new THREE.Vector3(p2[0],p2[1],p2[2]);
+  var dir=b.clone().sub(a),len=Math.max(.004,dir.length()-r*.7);
+  var m=new THREE.Mesh(new THREE.CapsuleGeometry(r,len,6,16),mat);
+  m.position.copy(a).add(b).multiplyScalar(.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize());
+  m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;
+}
+function vmRing(parent,x,y,z,radius,tube,mat,axis,sy){
+  var m=new THREE.Mesh(new THREE.TorusGeometry(radius,tube,12,36),mat);
+  m.position.set(x,y,z);
+  if(axis)m.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),
+    new THREE.Vector3(axis[0],axis[1],axis[2]).normalize());
+  if(sy)m.scale.set(1,sy,1);
+  m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;
+}
+function buildViewmodel(){
+  vmScene=new THREE.Scene();
+  vmCamera=new THREE.PerspectiveCamera(55,1,.01,5);
+  vmHemi=new THREE.HemisphereLight(0x93aca0,0x1c150f,.62);vmScene.add(vmHemi);
+  vmKey=new THREE.DirectionalLight(0xffe2c0,1.55);
+  vmKey.position.set(-.4,.7,.85);vmKey.castShadow=!renderLow;
+  vmKey.shadow.mapSize.set(512,512);
+  vmKey.shadow.camera.left=-.5;vmKey.shadow.camera.right=.5;
+  vmKey.shadow.camera.top=.5;vmKey.shadow.camera.bottom=-.5;
+  vmKey.shadow.camera.near=.1;vmKey.shadow.camera.far=3;
+  vmKey.shadow.bias=-.0006;vmScene.add(vmKey);vmScene.add(vmKey.target);
+  vmRim=new THREE.DirectionalLight(0x9fc8d8,.55);
+  vmRim.position.set(.85,.25,-.6);vmScene.add(vmRim);
+  var fill=new THREE.PointLight(0xd8e4da,.32,2.4,1.6);
+  fill.position.set(-.25,-.1,.55);vmScene.add(fill);
+
+  /* 皮肤：程序化纹理（毛孔/细纹/血色斑/淡青筋），带高光与绒面感 */
+  var skinTex=vmCanvasTex(256,256,function(g,w,h){
+    var gr=g.createLinearGradient(0,0,w,h);
+    gr.addColorStop(0,"#c99a7a");gr.addColorStop(.55,"#bd8c6c");gr.addColorStop(1,"#a97a5c");
+    g.fillStyle=gr;g.fillRect(0,0,w,h);
+    var R=rnd(41);
+    for(var i=0;i<46;i++){var x=R()*w,y=R()*h,r=12+R()*46;
+      var rg=g.createRadialGradient(x,y,0,x,y,r);
+      rg.addColorStop(0,R()>.5?"rgba(168,96,72,.16)":"rgba(226,178,142,.15)");
+      rg.addColorStop(1,"rgba(0,0,0,0)");g.fillStyle=rg;
+      g.beginPath();g.arc(x,y,r,0,7);g.fill();}
+    for(var j=0;j<2600;j++){g.fillStyle="rgba("+(R()>.5?"90,55,38":"232,190,152")+","+(.05+R()*.13)+")";
+      g.beginPath();g.arc(R()*w,R()*h,.5+R()*1.1,0,7);g.fill();}
+    g.lineWidth=1;
+    for(var k=0;k<90;k++){var lx=R()*w,ly=R()*h,a=R()*6.28,l=6+R()*22;
+      g.strokeStyle="rgba(105,64,44,"+(.08+R()*.14)+")";
+      g.beginPath();g.moveTo(lx,ly);g.lineTo(lx+Math.cos(a)*l,ly+Math.sin(a)*l);g.stroke();}
+    for(var v=0;v<7;v++){var vx=R()*w;g.strokeStyle="rgba(92,116,112,.20)";g.lineWidth=2+R()*2;
+      g.beginPath();g.moveTo(vx,0);
+      g.bezierCurveTo(vx+24,h*.33,vx-20,h*.66,vx+10,h);g.stroke();}
+  },2,2);
+  var skinMat=new THREE.MeshPhysicalMaterial({color:0xc9b4a5,map:skinTex,bumpMap:skinTex,bumpScale:.35,
+    roughness:.56,metalness:0,sheen:.4,sheenColor:new THREE.Color(0xd8a888),
+    clearcoat:.07,clearcoatRoughness:.6});
+  var nailMat=new THREE.MeshPhysicalMaterial({color:0xa87f66,roughness:.45,
+    clearcoat:.3,clearcoatRoughness:.45});
+  /* 旧金属筒身：划痕/锈点/磨损露底 */
+  var metalTex=vmCanvasTex(256,256,function(g,w,h){
+    g.fillStyle="#3c423c";g.fillRect(0,0,w,h);var R=rnd(97);
+    for(var i=0;i<70;i++){var x=R()*w,y=R()*h,r=8+R()*52;
+      var rg=g.createRadialGradient(x,y,0,x,y,r);
+      rg.addColorStop(0,R()>.45?"rgba(18,22,19,.34)":"rgba(112,96,64,.20)");
+      rg.addColorStop(1,"rgba(0,0,0,0)");g.fillStyle=rg;
+      g.beginPath();g.arc(x,y,r,0,7);g.fill();}
+    for(var s=0;s<130;s++){var sx=R()*w,sy=R()*h,a=R()*6.28,l=5+R()*54;
+      g.strokeStyle=R()>.35?"rgba(196,202,190,"+(.14+R()*.4)+")":"rgba(12,14,12,.5)";
+      g.lineWidth=R()>.85?1.8:.8;g.beginPath();g.moveTo(sx,sy);
+      g.lineTo(sx+Math.cos(a)*l,sy+Math.sin(a)*l);g.stroke();}
+    for(var p=0;p<420;p++){g.fillStyle="rgba("+(R()>.5?"128,84,46":"14,16,14")+","+(.12+R()*.3)+")";
+      g.beginPath();g.arc(R()*w,R()*h,.6+R()*2.2,0,7);g.fill();}
+  },2,1);
+  var barrelMat=new THREE.MeshStandardMaterial({map:metalTex,bumpMap:metalTex,bumpScale:.3,
+    roughness:.46,metalness:.78,envMapIntensity:.6});
+  var knurlTex=vmCanvasTex(128,128,function(g,w,h){
+    g.fillStyle="#343a35";g.fillRect(0,0,w,h);
+    g.lineWidth=3;
+    for(var i=-h;i<w+h;i+=11){
+      g.strokeStyle="rgba(190,196,182,.5)";g.beginPath();g.moveTo(i,0);g.lineTo(i+h,h);g.stroke();
+      g.strokeStyle="rgba(8,10,9,.65)";g.beginPath();g.moveTo(i+5,0);g.lineTo(i+5+h,h);g.stroke();
+      g.strokeStyle="rgba(170,176,164,.38)";g.beginPath();g.moveTo(i+h,0);g.lineTo(i,h);g.stroke();
+      g.strokeStyle="rgba(8,10,9,.55)";g.beginPath();g.moveTo(i+h+5,0);g.lineTo(i+5,h);g.stroke();}
+    var R=rnd(13);
+    for(var s=0;s<60;s++){g.fillStyle="rgba(200,205,192,"+(.1+R()*.35)+")";
+      g.fillRect(R()*w,R()*h,1+R()*7,1.4);}
+  },6,2);
+  var knurlMat=new THREE.MeshStandardMaterial({map:knurlTex,bumpMap:knurlTex,bumpScale:.8,
+    roughness:.52,metalness:.72,envMapIntensity:.5});
+  var brassMat=new THREE.MeshStandardMaterial({color:0x8a6f3e,roughness:.38,metalness:.9,envMapIntensity:.7});
+  var steelMat=new THREE.MeshStandardMaterial({color:0xb9beb4,roughness:.24,metalness:.95,envMapIntensity:.9});
+  var reflectorMat=new THREE.MeshStandardMaterial({color:0xd6d9cf,roughness:.16,metalness:1,
+    envMapIntensity:1.1,side:THREE.DoubleSide});
+  var bakeliteMat=new THREE.MeshPhysicalMaterial({color:0x4a2420,roughness:.34,clearcoat:.55,clearcoatRoughness:.4});
+  var coatTex=vmCanvasTex(256,256,function(g,w,h){
+    g.fillStyle="#364144";g.fillRect(0,0,w,h);var R=rnd(61);
+    for(var y=0;y<h;y+=3){g.fillStyle="rgba(255,255,255,"+(.02+R()*.035)+")";g.fillRect(0,y,w,1);
+      g.fillStyle="rgba(0,0,0,.20)";g.fillRect(0,y+1,w,1);}
+    for(var x=0;x<w;x+=3){g.fillStyle="rgba(255,255,255,"+(.015+R()*.03)+")";g.fillRect(x,0,1,h);}
+    for(var i=0;i<34;i++){var bx=R()*w,by=R()*h,r=16+R()*60;
+      var rg=g.createRadialGradient(bx,by,0,bx,by,r);
+      rg.addColorStop(0,R()>.5?"rgba(10,16,17,.34)":"rgba(96,118,112,.13)");
+      rg.addColorStop(1,"rgba(0,0,0,0)");g.fillStyle=rg;
+      g.beginPath();g.arc(bx,by,r,0,7);g.fill();}
+  },3,3);
+  var coatMat=new THREE.MeshStandardMaterial({map:coatTex,bumpMap:coatTex,bumpScale:.5,roughness:.86,metalness:.02});
+  var coatDarkMat=new THREE.MeshStandardMaterial({color:0x171e20,roughness:.92});
+  var cuffMat=new THREE.MeshStandardMaterial({color:0x767c6e,roughness:.9});
+
+  vmRoot=new THREE.Group();vmScene.add(vmRoot);
+  vmGrip=new THREE.Group();vmRoot.add(vmGrip);
+
+  /* ---- 手电筒（轴向 -Z 为灯头方向） ---- */
+  var torch=new THREE.Group();vmGrip.add(torch);
+  function vmCylZ(rt,rb,len,mat,z,seg,open){
+    var m=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,len,seg||36,1,!!open),mat);
+    m.rotation.x=Math.PI/2;m.position.z=z;
+    m.castShadow=true;m.receiveShadow=true;torch.add(m);return m;
+  }
+  vmCylZ(.0315,.0315,.21,barrelMat,-.02);              /* 主筒身 */
+  vmCylZ(.0338,.0338,.132,knurlMat,.004);              /* 滚花握持段 */
+  vmCylZ(.0365,.0365,.02,brassMat,-.133);              /* 灯头颈环（黄铜磨损） */
+  vmCylZ(.037,.0495,.056,barrelMat,-.169);             /* 灯头喇叭口 */
+  vmRing(torch,0,0,-.198,.0465,.0085,steelMat);        /* 灯头压圈 */
+  vmCylZ(.017,.045,.036,reflectorMat,-.184,36,true);   /* 反光碗 */
+  vmBulbMat=new THREE.MeshStandardMaterial({color:0xfff3d0,emissive:0xffd9a0,
+    emissiveIntensity:2.6,roughness:.3});
+  var bulb=vmBall(torch,0,0,-.19,.0135,vmBulbMat,1,1,1.25);bulb.castShadow=false;
+  vmLensMat=new THREE.MeshPhysicalMaterial({color:0xffe9c4,emissive:0xffc978,
+    emissiveIntensity:1.5,roughness:.12,metalness:0,transparent:true,opacity:.94,
+    clearcoat:.8,clearcoatRoughness:.2,side:THREE.DoubleSide});
+  var lens=new THREE.Mesh(new THREE.CircleGeometry(.044,36),vmLensMat);
+  lens.position.z=-.1995;lens.rotation.y=Math.PI;torch.add(lens);
+  var lensCore=new THREE.Mesh(new THREE.CircleGeometry(.019,28),
+    new THREE.MeshBasicMaterial({color:0xfff6dc,transparent:true,opacity:.95,side:THREE.DoubleSide}));
+  lensCore.position.z=-.2005;lensCore.rotation.y=Math.PI;torch.add(lensCore);
+  vmLensMat.userData.core=lensCore;
+  /* 镜片辉光 */
+  var glowTex=vmCanvasTex(128,128,function(g,w,h){
+    var rg=g.createRadialGradient(64,64,2,64,64,64);
+    rg.addColorStop(0,"rgba(255,240,205,1)");rg.addColorStop(.32,"rgba(255,205,130,.55)");
+    rg.addColorStop(1,"rgba(255,180,90,0)");g.fillStyle=rg;g.fillRect(0,0,w,h);});
+  vmGlow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,transparent:true,
+    opacity:.6,blending:THREE.AdditiveBlending,depthWrite:false,depthTest:false}));
+  vmGlow.position.z=-.21;vmGlow.scale.set(.17,.17,1);vmGlow.renderOrder=10;torch.add(vmGlow);
+  vmSpill=new THREE.PointLight(0xffd9a0,.5,1.1,1.8);
+  vmSpill.position.set(0,0,-.26);torch.add(vmSpill);
+  vmCylZ(.035,.035,.032,knurlMat,.099);                /* 尾盖 */
+  vmRing(torch,0,0,.086,.035,.004,brassMat);
+  vmRing(torch,0,0,.112,.034,.004,steelMat);
+  var tailEnd=new THREE.Mesh(new THREE.CircleGeometry(.031,28),barrelMat);
+  tailEnd.position.z=.1155;torch.add(tailEnd);
+  vmRing(torch,.026,-.024,.116,.014,.0032,steelMat,[.5,-.4,1]); /* 尾部挂环 */
+  /* 开关：金属底板 + 深红电木滑钮，拇指正搭其上 */
+  var plate=new THREE.Mesh(new THREE.BoxGeometry(.021,.006,.05),steelMat);
+  plate.position.set(0,.0315,-.108);plate.castShadow=true;torch.add(plate);
+  vmSwitch=new THREE.Group();vmSwitch.position.set(0,.037,-.108);torch.add(vmSwitch);
+  var swBody=new THREE.Mesh(new THREE.BoxGeometry(.017,.011,.028),bakeliteMat);
+  swBody.castShadow=true;vmSwitch.add(swBody);
+  vmBall(vmSwitch,0,.005,0,.009,bakeliteMat,.95,.55,1.55);
+  [-.019,.019].forEach(function(dz){
+    var screw=new THREE.Mesh(new THREE.CylinderGeometry(.0032,.0032,.004,12),brassMat);
+    screw.position.set(0,.035,-.108+dz);torch.add(screw);});
+
+  /* ---- 右手：掌背 + 四指逐节绕筒 + 拇指压开关 ---- */
+  var hand=new THREE.Group();vmGrip.add(hand);
+  vmBall(hand,.02,-.055,.012,.05,skinMat,.82,.72,1.5,.06,0,.08);      /* 掌背主体（筒身下方） */
+  vmBall(hand,.026,-.044,-.034,.035,skinMat,.88,.8,1.3,.2,0,.1);      /* 大鱼际 */
+  vmBall(hand,.012,-.06,.05,.033,skinMat,.82,.74,1.2,0,0,.06);        /* 小鱼际 */
+  vmBall(hand,.046,-.07,.068,.039,skinMat,.76,.8,1.05,0,0,-.15);      /* 掌根/腕部 */
+  function vmFinger(z,r,endDeg){
+    var angs=[-75,-25,30,85,endDeg],rads=[.056,.052,.05,.048,.047],pts=[];
+    angs.forEach(function(a,i){
+      var rad=a*Math.PI/180;
+      pts.push([Math.cos(rad)*rads[i],Math.sin(rad)*rads[i],z]);
+    });
+    for(var i=0;i<4;i++){
+      vmCapsule(hand,pts[i],pts[i+1],r*(1-i*.07),skinMat);
+      if(i>0)vmBall(hand,pts[i][0],pts[i][1],z,r*1.04,skinMat,1,.94,1.06); /* 指节/指关节 */
+    }
+    var tip=pts[4],ta=endDeg*Math.PI/180;
+    vmBall(hand,tip[0],tip[1],z,r*.92,skinMat,1,.95,1.05);             /* 指尖 */
+    var nx=tip[0]+Math.cos(ta)*r*.82,ny=tip[1]+Math.sin(ta)*r*.82;
+    vmBall(hand,nx,ny,z,r*.66,nailMat,.9,.3,1.1,0,0,ta-Math.PI/2);     /* 指甲 */
+    vmBall(hand,pts[1][0]+.004,pts[1][1]+.004,z,r*1.14,skinMat,1,.9,1.08); /* 掌指关节隆起 */
+  }
+  vmFinger(-.041,.012,138);    /* 食指 */
+  vmFinger(-.0135,.0124,148);  /* 中指 */
+  vmFinger(.014,.0118,132);    /* 无名指 */
+  vmFinger(.0415,.010,115);    /* 小指 */
+  /* 拇指：自大鱼际伸出，绕过食指外侧，拇指腹搭在开关上 */
+  vmThumb=new THREE.Group();vmThumb.position.set(.032,-.042,-.02);hand.add(vmThumb);
+  var th=[[0,0,0],[.02,.03,-.028],[.018,.062,-.058],[-.006,.082,-.082],[-.03,.088,-.094]];
+  for(var ti=0;ti<4;ti++){
+    vmCapsule(vmThumb,th[ti],th[ti+1],.0128-ti*.0011,skinMat);
+    if(ti>0)vmBall(vmThumb,th[ti][0],th[ti][1],th[ti][2],.0122-ti*.001,skinMat,1,.94,1.05);
+  }
+  vmBall(vmThumb,-.033,.089,-.096,.0105,skinMat,1,.92,1.1);
+  vmBall(vmThumb,-.031,.098,-.094,.0078,nailMat,.95,.3,1.2,-.5,0,.25); /* 拇指甲 */
+  /* 手腕 -> 袖口 -> 深色外套袖子（向右下伸出画面） */
+  vmLimb(hand,[.04,-.065,.065],[.056,-.082,.102],.033,.035,skinMat);
+  vmBall(hand,.05,-.072,.08,.037,skinMat,.85,.85,1.1);
+  var sleeveAxis=[.62,-.38,.66];
+  vmLimb(hand,[.05,-.078,.098],[.112,-.118,.176],.053,.06,coatMat,26);  /* 袖口 */
+  vmRing(hand,.056,-.082,.106,.055,.0085,cuffMat,sleeveAxis,.94);       /* 内衬袖口边 */
+  vmRing(hand,.106,-.114,.168,.061,.008,coatDarkMat,sleeveAxis,.94);    /* 袖口压边 */
+  vmLimb(hand,[.108,-.116,.172],[.315,-.218,.405],.06,.092,coatMat,28); /* 袖身 */
+  [[.172,-.15,.246,.069],[.232,-.182,.318,.079],[.282,-.204,.37,.087]].forEach(function(wr){
+    vmRing(hand,wr[0],wr[1],wr[2],wr[3],.006,coatDarkMat,sleeveAxis,.92); /* 袖褶 */
+  });
+  vmBall(hand,.32,-.221,.413,.092,coatDarkMat,.9,.9,.55,.6,-.7,0);      /* 袖端收口（画外） */
+  vmGrip.rotation.set(.1,.34,-.08);
+
+  /* 主场景体积光锥：锥尖与手电灯头对齐，沿光轴射出 */
+  vmConeMat=new THREE.ShaderMaterial({
+    transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.BackSide,
+    uniforms:{uAmt:{value:0},uColor:{value:new THREE.Color(0xffd9a0)}},
+    vertexShader:"varying float vY;varying vec3 vN;varying vec3 vV;"+
+      "void main(){vY=position.y+.5;vec4 mv=modelViewMatrix*vec4(position,1.0);"+
+      "vN=normalMatrix*normal;vV=-mv.xyz;gl_Position=projectionMatrix*mv;}",
+    fragmentShader:"uniform float uAmt;uniform vec3 uColor;"+
+      "varying float vY;varying vec3 vN;varying vec3 vV;"+
+      "void main(){float axial=pow(vY,1.9)*smoothstep(1.0,.9,vY);"+
+      "float edge=pow(abs(dot(normalize(vN),normalize(vV))),1.4);"+
+      "gl_FragColor=vec4(uColor,axial*edge*.2*uAmt);}"});
+  vmCone=new THREE.Mesh(new THREE.ConeGeometry(1,1,36,1,true),vmConeMat);
+  vmCone.frustumCulled=false;vmCone.renderOrder=8;scene.add(vmCone);
+}
+function vmLayout(){
+  var a=window.innerWidth/Math.max(1,window.innerHeight);
+  var k=clamp((a-.72)/.65,0,1);k=k*k*(3-2*k);
+  return {
+    x:.065+(.40-.065)*k,
+    y:-.188+(-.215+.188)*k,
+    z:-.76+(-.80+.76)*k,
+    scale:.90+(.95-.90)*k,
+    lift:.115+(.045-.115)*k,
+    fov:57+(52-57)*k
+  };
+}
+function updateViewmodel(dt,t){
+  if(!vmRoot)return;
+  var show=playing&&!homeVisible()&&!phoneOpen;
+  vmState.visible=show;
+  vmRoot.visible=show;
+  if(vmCone)vmCone.visible=show&&!viewOverride&&S.flashOn;
+  if(!show)return;
+  var lay=vmLayout();
+  vmState.base=lay;
+  /* 移动量平滑 + 步伐相位（与脚步间隔同步） */
+  vmState.move+=(clamp(vmMoveTarget,0,1.15)-vmState.move)*Math.min(1,dt*7);
+  if(vmState.move>.04)vmState.stepPhase+=dt*(vmState.move/.42)*Math.PI;
+  /* 转视角惯性滞后 */
+  if(vmState.prevAng===null){vmState.prevAng=S.ang;vmState.prevPitch=pitch}
+  var dAng=S.ang-vmState.prevAng;
+  while(dAng>Math.PI)dAng-=Math.PI*2;while(dAng<-Math.PI)dAng+=Math.PI*2;
+  var dPitch=pitch-vmState.prevPitch;
+  vmState.prevAng=S.ang;vmState.prevPitch=pitch;
+  var decay=Math.exp(-dt*6.5);
+  vmState.lagX=clamp(vmState.lagX*decay-dAng*.5,-.085,.085);
+  vmState.lagY=clamp(vmState.lagY*decay+dPitch*.42,-.07,.07);
+  vmState.lagRoll=clamp(vmState.lagRoll*decay-dAng*.16,-.09,.09);
+  /* 恐惧发抖：心跳等级 + 敲墙 + 童谣 + 猫眼/衣柜演出 + 画面震动 */
+  knockFear=Math.max(0,knockFear-dt*.32);
+  var fearTarget=clamp(heartLevel*.95+knockFear*.75+shakeT*.9+
+    (rhymeTimer?.38:0)+(sceneOpen?.55:0)+(S.flags.memory?.45:0),0,1);
+  vmState.fear+=(fearTarget-vmState.fear)*Math.min(1,dt*5);
+  var fear=vmState.fear;
+  var tremX=(Math.sin(t*43.7)+Math.sin(t*61.3+1.7)*.6)*.0019*fear;
+  var tremY=(Math.sin(t*51.9+2.1)+Math.sin(t*37.3)*.6)*.0017*fear;
+  /* 字幕避让抬升 / 关灯放低 / 演出时沉到画面下缘 */
+  var subOn=!$("subtitle").classList.contains("hidden");
+  vmState.lift+=((subOn?1:0)-vmState.lift)*Math.min(1,dt*4.2);
+  vmState.lower+=((S.flashOn?0:1)-vmState.lower)*Math.min(1,dt*4.5);
+  vmState.drop+=((viewOverride?1:0)-vmState.drop)*Math.min(1,dt*3.6);
+  /* 拇指按压与交互前伸计时 */
+  vmState.press=Math.max(0,vmState.press-dt/.3);
+  vmState.reach=Math.max(0,vmState.reach-dt/.48);
+  var pressCurve=Math.sin(vmState.press*Math.PI);
+  var reachCurve=Math.sin(vmState.reach*Math.PI);
+  if(vmThumb)vmThumb.rotation.x=-.17*pressCurve;
+  if(vmSwitch){vmSwitch.position.y=.037-.0045*pressCurve;
+    vmSwitch.position.z=-.108+.006*pressCurve}
+  /* 合成偏移：步伐晃动 + 呼吸浮动 + 滞后 + 发抖 */
+  var mv=vmState.move,ph=vmState.stepPhase;
+  var bobX=Math.cos(ph)*.010*mv,bobY=Math.abs(Math.sin(ph))*-.013*mv+Math.sin(ph*2)*.004*mv;
+  var breathY=Math.sin(t*1.35)*.0036,breathR=Math.sin(t*1.35+1)*.007;
+  var ox=vmState.lagX+bobX+tremX+vmState.lift*.022+vmState.lower*.014+vmState.drop*.03;
+  var oy=vmState.lagY+bobY+breathY+tremY+vmState.lift*lay.lift-
+    vmState.lower*.052-vmState.drop*.17+reachCurve*.012;
+  var oz=-reachCurve*.05-vmState.drop*.04;
+  vmState.offset={x:ox,y:oy,z:oz};
+  vmRoot.position.set(lay.x+ox,lay.y+oy,lay.z+oz);
+  vmRoot.scale.setScalar(lay.scale);
+  vmRoot.rotation.set(
+    vmState.lagY*.55+breathR+vmState.lower*.11-reachCurve*.06+Math.sin(t*47)*.012*fear,
+    vmState.lagX*.7,
+    vmState.lagRoll+Math.cos(ph)*.022*mv+Math.sin(t*53.7)*.014*fear-vmState.lower*.04);
+  /* 镜片/辉光/溢光与主手电光强同步（含闪烁与熄灯） */
+  var glowTarget=clamp(flash.intensity/62,0,1);
+  vmState.glow+=(glowTarget-vmState.glow)*Math.min(1,dt*22);
+  var gl=vmState.glow;
+  if(vmLensMat){vmLensMat.emissiveIntensity=.03+1.65*gl;
+    vmLensMat.userData.core.material.opacity=.06+.9*gl;}
+  if(vmBulbMat)vmBulbMat.emissiveIntensity=.05+2.7*gl;
+  if(vmGlow){vmGlow.material.opacity=.62*gl;
+    var gs=.13+.055*gl;vmGlow.scale.set(gs,gs,1);}
+  if(vmSpill)vmSpill.intensity=.55*gl;
+  /* 关灯后仍保留轮廓：环境/主光压暗但不全黑 */
+  var dim=.42+.58*Math.max(gl,S.flashOn?.55:0);
+  if(vmKey)vmKey.intensity=1.55*dim;
+  if(vmHemi)vmHemi.intensity=.62*(.55+.45*dim);
+  if(vmRim)vmRim.intensity=.55*(.6+.4*dim);
+  if(vmConeMat)vmConeMat.uniforms.uAmt.value=gl*(renderLow?.65:1);
+}
+function renderViewmodel(){
+  if(!vmScene||!vmState.visible)return;
+  var a=window.innerWidth/Math.max(1,window.innerHeight);
+  vmCamera.aspect=a;vmCamera.fov=vmLayout().fov;vmCamera.updateProjectionMatrix();
+  renderer.autoClear=false;
+  renderer.clearDepth();
+  renderer.render(vmScene,vmCamera);
+  renderer.autoClear=true;
 }
 
 /* ---------- 每帧场景同步（由剧情状态驱动） ---------- */
@@ -7077,8 +7435,22 @@ function updateCamera(dt,t){
   if(lightsOut)flick=.25;
   flash.castShadow=flashOn&&!renderLow;
   flash.intensity+=(((flashOn?62*flick:0))-flash.intensity)*Math.min(1,dt*14);
-  flash.position.set(camPos.x+Math.cos(S.ang+.5)*.16,camPos.y-.14,camPos.z+Math.sin(S.ang+.5)*.16);
-  flash.target.position.set(camPos.x+camDir.x*9,camPos.y+camDir.y*9-.25,camPos.z+camDir.z*9);
+  /* 光源与 viewmodel 灯头对齐：右下前方，随手部晃动/滞后同步偏移 */
+  var rightX=-camDir.z,rightZ=camDir.x,rl=Math.hypot(rightX,rightZ)||1;
+  rightX/=rl;rightZ/=rl;
+  var vmOx=vmState.offset.x*.55,vmOy=vmState.offset.y*.55;
+  flash.position.set(
+    camPos.x+camDir.x*.52+rightX*(.085+vmOx),
+    camPos.y+camDir.y*.52-.135+vmOy,
+    camPos.z+camDir.z*.52+rightZ*(.085+vmOx));
+  flash.target.position.set(camPos.x+camDir.x*9,camPos.y+camDir.y*9-.12,camPos.z+camDir.z*9);
+  if(vmCone){
+    var coneDir=flash.target.position.clone().sub(flash.position).normalize();
+    var coneLen=6.8;
+    vmCone.position.copy(flash.position).addScaledVector(coneDir,coneLen/2);
+    vmCone.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),coneDir.clone().negate());
+    vmCone.scale.set(2.55,coneLen,2.55);
+  }
   fillLight.intensity=flashOn?1.15:.28;
   fillLight.position.copy(camPos);
 }
@@ -7713,6 +8085,7 @@ function doInteract(){
   if(!playing||cardModal||sceneOpen||phoneOpen||(S.flags&&S.flags.memory))return;
   /* 有可交互物时优先交互（字幕照常挂着）；没有时交互键兼作继续 */
   if(currentInteract&&!endingSeq){
+    vmState.reach=1;
     if(currentInteract.id==="intercom")sIntercom();
     currentInteract.fn();
   }
@@ -7731,7 +8104,7 @@ window.addEventListener("keydown",function(e){
   if(e.key==="Escape"&&playing&&!cardModal)openPause();
 });
 window.addEventListener("keyup",function(e){keys[e.key.toLowerCase()]=false});
-function toggleFlash(){if(!playing)return;S.flashOn=!S.flashOn;
+function toggleFlash(){if(!playing)return;S.flashOn=!S.flashOn;vmState.press=1;
   audioInit();sFlash(S.flashOn);toast(S.flashOn?"手电亮了":"手电关了");save()}
 /* 鼠标/触摸拖动转视角（右半屏），含俯仰 */
 var dragId=null,dragX=0,dragY=0;
@@ -7810,10 +8183,10 @@ function loop(now){
         mx=(Math.cos(S.ang)*fwd-Math.sin(S.ang)*str)*sp*dt;
         my=(Math.sin(S.ang)*fwd+Math.cos(S.ang)*str)*sp*dt;
         var mag=Math.hypot(fwd,str);
-        if(mag>.12){moving=true;bobT+=dt*6.4;stepAcc+=dt*mag;
+        if(mag>.12){moving=true;vmMoveTarget=mag;bobT+=dt*6.4;stepAcc+=dt*mag;
           if(stepAcc>.42){stepAcc=0;stepAlt=!stepAlt;sStep(stepAlt,surfaceAt(),mag)}}
       }
-      if(!moving)bobT*=.82;
+      if(!moving){bobT*=.82;vmMoveTarget=0}
       if(mx||my){
         if(canStand(S.px+mx,S.py))S.px+=mx;
         if(canStand(S.px,S.py+my))S.py+=my;
@@ -7824,10 +8197,12 @@ function loop(now){
     tickAudio(dt,t);
     syncScene(dt,t);
     updateCamera(dt,t);
+    updateViewmodel(dt,t);
     var frameGap=renderLow?50:(homeVisible()?84:30);
     if(now-lastRenderT>=frameGap){
       lastRenderT=now;
       renderer.render(scene,camera);
+      renderViewmodel();
     }
     /* 画质自动降级 */
     if(!autoDegraded&&S.quality!=="low"&&!renderLow){
@@ -7991,6 +8366,10 @@ window.HN={get S(){return S},set S(v){S=v},ACTIONS:ACTIONS,
   endScene:endScene,applyQuality:applyQuality,FIG:FIG,PROP:PROP,stepTweens:stepTweens,
   say:say,playLines:playLines,showCard:showCard,doInteract:doInteract,
   inputLocked:inputLocked,surfaceAt:surfaceAt,applyVolumes:applyVolumes,
+  toggleFlash:toggleFlash,
+  viewmodel:function(){return {state:vmState,root:vmRoot,grip:vmGrip,thumb:vmThumb,
+    switchBtn:vmSwitch,scene:vmScene,camera:vmCamera,cone:vmCone,
+    lensMat:vmLensMat,glow:vmGlow}},
   audioInit:audioInit,openPause:openPause,
   subState:function(){return {queue:subQueue?subQueue.length:0,index:subIndex,
     total:subTotal,timer:subTimer,cardOpen:cardOpen,cardModal:cardModal,
